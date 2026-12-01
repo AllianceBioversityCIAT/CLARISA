@@ -91,7 +91,7 @@ No threshold is proposed as a number without data. Procedure: label a random sam
 
 - Accepted mappings: `institution_dictionary` rows under the ROR source (full URI in `institution_source_id`, ROR display name in `institution_source_name`).
 - Candidates, scores, rejected proposals and reviewer decisions are working data and do not belong in the production dictionary. Proposal: keep them in a file or table outside the public API during the pilot (for example a CSV in the repository docs or a staging table) `[to be confirmed]`. A permanent review table is only justified if the pilot extends beyond 100 institutions.
-- Writes to the dictionary go through an additive, idempotent migration (CLR-44 pattern) or the authenticated admin path. The existing anonymous `PATCH /api/institution-dictionary/update` and the `GET .../get/:id` ignoring `id` (CLR-33 known issues) must be addressed before any bulk automation depends on that module.
+- Writes to the dictionary go through an additive, idempotent migration (CLR-44 pattern) or the authenticated admin path. The known issues of the dictionary module listed in CLR-33 must be addressed before any bulk automation depends on it.
 
 ## 6. Pilot scope and success criteria
 
