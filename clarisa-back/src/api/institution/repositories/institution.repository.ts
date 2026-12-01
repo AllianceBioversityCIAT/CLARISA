@@ -193,6 +193,11 @@ export class InstitutionRepository
     institutionIds?: number[],
     validityStatus: ValidityStatusOptions = ValidityStatusOptions.SHOW_ALL,
   ): Promise<InstitutionDto[]> {
+    // An empty id list matches nothing; `in ()` is not valid SQL.
+    if (institutionIds && institutionIds.length === 0) {
+      return [];
+    }
+
     let whereClause: string = '';
     const whereValues: (string | number)[] = [];
 
@@ -202,8 +207,10 @@ export class InstitutionRepository
     }
 
     if (institutionIds) {
-      whereClause += `${whereClause ? ' and' : 'where'} i.id in (?)`;
-      whereValues.push(institutionIds.join(','));
+      // One placeholder per id. Binding the ids joined as a single string made
+      // MySQL read '1,2,3' as the number 1, so only the first id came back.
+      whereClause += `${whereClause ? ' and' : 'where'} i.id in (${institutionIds.map(() => '?').join(', ')})`;
+      whereValues.push(...institutionIds);
     }
 
     // SHOW_ALL adds no state filter, as in every other catalog. It used to bind
