@@ -1,0 +1,88 @@
+/**
+ * Not encapsulated (see the component): the role options are drawn in a list
+ * PrimeNG appends to <body>, outside any host. Every class is `acc-grants*` or
+ * `acc-role-option*`, so nothing else on the page is touched.
+ */
+
+/* A role option: its name, and under it what the role opens. */
+.acc-role-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  strong {
+    margin-right: 6px;
+    color: var(--cl-ink);
+  }
+}
+
+.acc-role-option__opens {
+  color: var(--cl-ink-2);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+/* What the picked role lets its holders do, under the picker. */
+.acc-grants {
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-control);
+  background: var(--cl-surface-2);
+}
+
+.acc-grants__title {
+  margin: 0 0 8px;
+  color: var(--cl-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.acc-grants__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .pi {
+    margin-top: 3px;
+    color: var(--cl-brand);
+    font-size: 11px;
+  }
+
+  strong {
+    display: block;
+    color: var(--cl-ink);
+    font-weight: 600;
+  }
+}
+
+.acc-grants__desc {
+  display: block;
+  color: var(--cl-ink-2);
+  font-size: 12.5px;
+}
+
+.acc-grants__all,
+.acc-grants__none {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--cl-ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.acc-grants__all .pi {
+  color: var(--cl-brand);
+}

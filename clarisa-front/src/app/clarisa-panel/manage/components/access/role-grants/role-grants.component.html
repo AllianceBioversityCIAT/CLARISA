@@ -1,0 +1,28 @@
+<section class="acc-grants" *ngIf="role" aria-live="polite">
+  <p class="acc-grants__title">What {{ role.acronym }} lets the person do</p>
+
+  <p class="acc-grants__all" *ngIf="isSuper; else byPermission">
+    <i class="pi pi-shield" aria-hidden="true"></i>
+    Everything in the panel, roles and users included.
+  </p>
+
+  <ng-template #byPermission>
+    <ul class="acc-grants__list" *ngIf="grants.length; else nothing">
+      <li *ngFor="let grant of grants">
+        <i class="pi pi-check" aria-hidden="true"></i>
+        <span>
+          <strong>{{ grant.label }}</strong>
+          <span class="acc-grants__desc" *ngIf="grant.description">{{ grant.description }}</span>
+        </span>
+      </li>
+    </ul>
+  </ng-template>
+
+  <ng-template #nothing>
+    <p class="acc-grants__none" *ngIf="unnamed; else empty">What this role opens could not be loaded. Reload the page to see it.</p>
+  </ng-template>
+
+  <ng-template #empty>
+    <p class="acc-grants__none">This role opens nothing yet: it has no permissions.</p>
+  </ng-template>
+</section>
