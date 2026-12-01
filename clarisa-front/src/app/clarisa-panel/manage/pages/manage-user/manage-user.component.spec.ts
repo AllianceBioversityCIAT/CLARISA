@@ -227,4 +227,17 @@ describe('ManageUserComponent', () => {
     pending.complete();
     expect(component.drawerUser?.roles.map(role => role.acronym)).toEqual(['CONCEPTS_DA']);
   });
+
+  it('each role option says what the role opens, from its permissions', async () => {
+    await create(jest.fn(() => of(page([user(1)]))));
+
+    expect(component.grantSummary(concepts)).toBe('Concepts');
+    expect(component.grantSummary(superRole)).toBe('Everything in the panel');
+
+    component.openUser(component.users[0]);
+    expect(component.addableRoles.map(option => option.role.acronym)).toEqual(['CONCEPTS_DA', 'SA']);
+    expect(component.addRoleSelected).toBeUndefined();
+    component.addRoleId = 9;
+    expect(component.addRoleSelected?.acronym).toBe('CONCEPTS_DA');
+  });
 });

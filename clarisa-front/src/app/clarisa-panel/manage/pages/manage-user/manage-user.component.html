@@ -177,9 +177,13 @@
             [disabled]="assigning"
             [(ngModel)]="assignRoleId">
             <ng-template let-role pTemplate="item">
-              <span class="acc-option"><strong>{{ role.acronym }}</strong> {{ role.description }}</span>
+              <span class="acc-role-option">
+                <span class="acc-option"><strong>{{ role.acronym }}</strong> {{ role.description }}</span>
+                <small class="acc-role-option__opens" *ngIf="grantSummary(role) as opens">{{ opens }}</small>
+              </span>
             </ng-template>
           </p-dropdown>
+          <app-role-grants [role]="assignRole" [catalog]="catalog"></app-role-grants>
           <small class="field-hint" *ngIf="assignRole">{{ assignRole.memberCount }} {{ assignRole.memberCount === 1 ? 'person holds' : 'people hold' }} it today.</small>
         </div>
         <ul class="acc-names" aria-label="Selected people">
@@ -257,10 +261,18 @@
               placeholder="Pick a role"
               [options]="addableRoles"
               [disabled]="adding || !addableRoles.length"
-              [(ngModel)]="addRoleId"></p-dropdown>
+              [(ngModel)]="addRoleId">
+              <ng-template let-option pTemplate="item">
+                <span class="acc-role-option">
+                  <span class="acc-option"><strong>{{ option.role.acronym }}</strong> {{ option.role.description }}</span>
+                  <small class="acc-role-option__opens" *ngIf="grantSummary(option.role) as opens">{{ opens }}</small>
+                </span>
+              </ng-template>
+            </p-dropdown>
             <button pButton type="button" class="btn-brand" icon="pi pi-plus" [label]="adding ? 'Adding…' : 'Add role'" [loading]="adding" [disabled]="adding || !addRoleId" (click)="addRole()"></button>
           </div>
           <small class="field-hint" *ngIf="!addableRoles.length">No other role you can give.</small>
+          <app-role-grants [role]="addRoleSelected" [catalog]="catalog"></app-role-grants>
         </div>
         <p class="field-error acc-error" role="alert" *ngIf="drawerError"><i class="pi pi-times-circle" aria-hidden="true"></i> {{ drawerError }}</p>
       </section>

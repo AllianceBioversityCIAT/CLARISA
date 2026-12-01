@@ -13,7 +13,7 @@ import {
   RoleRef,
   countOf
 } from '../../../../shared/services/access-admin/access-admin-api.service';
-import { accessErrorMessage, assignableRoles, fullName } from '../../../../shared/services/access-admin/access-rules';
+import { accessErrorMessage, assignableRoles, fullName, roleGrantSummary } from '../../../../shared/services/access-admin/access-rules';
 import { PanelAccessService } from '../../../../shared/services/access-admin/panel-access.service';
 import { ACCESS_INFO } from '../../components/access/access-field-info';
 
@@ -198,6 +198,11 @@ export class ManageUserComponent implements OnInit, OnDestroy {
     return assignableRoles(this.roles, this.access, this.catalog);
   }
 
+  /** The short line under a role option: what it opens. */
+  grantSummary(role: AccessRole | null | undefined): string {
+    return roleGrantSummary(role, this.catalog);
+  }
+
   canRemove(role: RoleRef): boolean {
     return this.assignable.some(candidate => candidate.id === role.id);
   }
@@ -253,9 +258,14 @@ export class ManageUserComponent implements OnInit, OnDestroy {
   }
 
   /** Roles the caller may give that this person does not hold yet. */
-  get addableRoles(): { label: string; value: number }[] {
+  get addableRoles(): { label: string; value: number; role: AccessRole }[] {
     const held = new Set((this.drawerUser?.roles ?? []).map(role => role.id));
-    return this.assignable.filter(role => !held.has(role.id)).map(role => ({ label: `${role.description} (${role.acronym})`, value: role.id }));
+    return this.assignable.filter(role => !held.has(role.id)).map(role => ({ label: `${role.description} (${role.acronym})`, value: role.id, role }));
+  }
+
+  /** The role picked in the drawer, to explain what it opens before adding it. */
+  get addRoleSelected(): AccessRole | undefined {
+    return this.roles.find(role => role.id === this.addRoleId);
   }
 
   addRole(): void {
