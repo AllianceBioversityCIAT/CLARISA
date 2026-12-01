@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { AccessRole, MeAccess, PermissionGroup } from './access-admin-api.service';
-import { accessErrorMessage, assignableRoles, fullName, holdsPermission, permits } from './access-rules';
+import { accessErrorMessage, assignableRoles, fullName, holdsPermission, permits, roleGrantSummary, roleGrants } from './access-rules';
 
 const catalog: PermissionGroup[] = [
   {
@@ -67,5 +67,45 @@ describe('access rules', () => {
     );
     expect(accessErrorMessage(err(0), 'load the users')).toMatch(/did not answer/);
     expect(accessErrorMessage(err(500, { description: 'boom' }), 'load the users')).toMatch(/HTTP 500/);
+  });
+});
+
+describe('what a role opens, read from its permissions', () => {
+  const lists: PermissionGroup[] = [
+    {
+      module: 'Control lists',
+      items: [
+        { id: 10, name: '/api/control-lists/admin/schema', label: 'Design control lists', description: 'Create control lists and publish them.' },
+        { id: 11, name: '/api/control-lists/admin/data', label: 'Edit control list records', description: 'Create, edit and deactivate records.' },
+        { id: 12, name: '/api/control-lists/admin/raw', label: null, description: null }
+      ]
+    },
+    ...catalog
+  ];
+
+  it('lists the label and description of each permission, in the catalog order', () => {
+    expect(roleGrants(role(1, [11, 10]), lists)).toEqual([
+      { label: 'Design control lists', description: 'Create control lists and publish them.' },
+      { label: 'Edit control list records', description: 'Create, edit and deactivate records.' }
+    ]);
+  });
+
+  it('falls back to the route when a permission has no label, and skips ids the catalog does not know', () => {
+    expect(roleGrants(role(1, [12, 999]), lists)).toEqual([{ label: '/api/control-lists/admin/raw', description: null }]);
+  });
+
+  it('a role without permissions, a missing role or an empty catalog open nothing', () => {
+    expect(roleGrants(role(1, []), lists)).toEqual([]);
+    expect(roleGrants(null, lists)).toEqual([]);
+    expect(roleGrants(role(1, [10]), [])).toEqual([]);
+  });
+
+  it('sums up a role in one short line', () => {
+    expect(roleGrantSummary(role(1, [10, 11]), lists)).toBe('Design control lists · Edit control list records');
+    expect(roleGrantSummary(role(1, [11]), lists)).toBe('Edit control list records');
+    expect(roleGrantSummary(role(1, [1, 2, 3, 10]), lists)).toBe('Design control lists · Manage Concepts and 2 more');
+    expect(roleGrantSummary(role(1, []), lists)).toBe('');
+    expect(roleGrantSummary(role(1, [1], 'super'), lists)).toBe('Everything in the panel');
+    expect(roleGrantSummary(undefined, lists)).toBe('');
   });
 });

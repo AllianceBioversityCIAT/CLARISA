@@ -32,6 +32,38 @@ export function permissionNames(groups: readonly PermissionGroup[]): Map<number,
   return names;
 }
 
+/** One thing a role lets its holders do, in the words of the permission behind it. */
+export interface RoleGrant {
+  label: string;
+  description: string | null;
+}
+
+/**
+ * What a role opens, read from its permissions (label + description), in the
+ * catalog's order. Nothing is written per role: a new role or permission
+ * explains itself from the data. Ids missing from the catalog are skipped.
+ */
+export function roleGrants(role: Pick<AccessRole, 'permissionIds'> | null | undefined, catalog: readonly PermissionGroup[]): RoleGrant[] {
+  const held = new Set(role?.permissionIds ?? []);
+  const grants: RoleGrant[] = [];
+  catalog.forEach(group =>
+    group.items.forEach(item => {
+      if (held.has(item.id)) grants.push({ label: item.label || item.name, description: item.description || null });
+    })
+  );
+  return grants;
+}
+
+/** One short line for a role option: what it opens, at most two things named. */
+export function roleGrantSummary(role: Pick<AccessRole, 'level' | 'permissionIds'> | null | undefined, catalog: readonly PermissionGroup[]): string {
+  if (!role) return '';
+  if (role.level === 'super') return 'Everything in the panel';
+  const labels = roleGrants(role, catalog).map(grant => grant.label);
+  if (!labels.length) return '';
+  if (labels.length <= 2) return labels.join(' · ');
+  return `${labels.slice(0, 2).join(' · ')} and ${labels.length - 2} more`;
+}
+
 /**
  * Roles the caller may hand out: a super, any; anyone else, never a `super`
  * role and only roles whose permissions are a subset of their own.
