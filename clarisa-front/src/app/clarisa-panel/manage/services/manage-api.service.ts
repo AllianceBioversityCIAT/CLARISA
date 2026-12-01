@@ -18,6 +18,7 @@ export interface CreateApiKeyBody {
   mis_id?: number;
   scopes?: string[];
   allowed_ips?: string[];
+  allowed_endpoints?: string[];
   expires_at?: string;
 }
 
@@ -32,6 +33,7 @@ export interface UpdateApiKeyBody {
   mis_id?: number | null;
   scopes?: string[] | null;
   allowed_ips?: string[] | null;
+  allowed_endpoints?: string[] | null;
   expires_at?: string | null;
 }
 
