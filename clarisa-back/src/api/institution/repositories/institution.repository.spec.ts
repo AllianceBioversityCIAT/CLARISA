@@ -183,8 +183,47 @@ describe('InstitutionRepository — institution reads', () => {
       expect(filters(sql)).toMatch(
         /^\s*where i\.id in \(\?\)\s*group by i\.id\s*$/,
       );
-      expect(values).toEqual(['557']);
+      expect(values).toEqual([557]);
       expect(result).toEqual({ code: 221, name: 'Institution 221' });
+    });
+
+    it('a read by several ids binds one value per id', async () => {
+      await repository.findInstitutions(
+        FindAllOptions.SHOW_ALL,
+        undefined,
+        [12, 557, 10021],
+      );
+
+      const [sql, values] = query.mock.calls[0];
+      expect(filters(sql)).toMatch(
+        /^\s*where i\.id in \(\?, \?, \?\)\s*group by i\.id\s*$/,
+      );
+      expect(values).toEqual([12, 557, 10021]);
+      expect(placeholders(sql)).toBe(values.length);
+    });
+
+    it('several ids keep their order next to the other filters', async () => {
+      await repository.findInstitutions(
+        FindAllOptions.SHOW_ONLY_ACTIVE,
+        1796000000000,
+        [12, 557],
+      );
+
+      const [sql, values] = query.mock.calls[0];
+      expect(sql).toContain('i.id in (?, ?) and i.is_active in (?)');
+      expect(values).toEqual([1796000000000, 12, 557, '1']);
+      expect(placeholders(sql)).toBe(values.length);
+    });
+
+    it('an empty id list returns nothing without querying', async () => {
+      const result = await repository.findInstitutions(
+        FindAllOptions.SHOW_ALL,
+        undefined,
+        [],
+      );
+
+      expect(query).not.toHaveBeenCalled();
+      expect(result).toEqual([]);
     });
 
     it('the incremental sync (from) with show=all has no state filter', async () => {
