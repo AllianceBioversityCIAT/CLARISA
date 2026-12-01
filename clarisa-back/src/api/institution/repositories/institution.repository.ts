@@ -326,7 +326,7 @@ export class InstitutionRepository
     whereValues.push(valueToPush);
 
     return await this.query(
-      this._getQueryForInstitutionSimple(option, true),
+      this._getQueryForInstitutionSimple(option, true, institutionId),
       whereValues,
     ).catch((error) => {
       throw Error(`Error fetching simple old institutions: ${error}`);
@@ -360,7 +360,7 @@ export class InstitutionRepository
     );
 
     return await this.query(
-      this._getQueryForInstitutionSimple(option),
+      this._getQueryForInstitutionSimple(option, false, institutionId),
       whereValues,
     ).catch((error) => {
       throw Error(`Error fetching simple institutions: ${error}`);
