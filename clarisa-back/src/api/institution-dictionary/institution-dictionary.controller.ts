@@ -31,7 +31,7 @@ export class InstitutionDictionaryController {
   @ApiOperation({
     summary: 'List related institutions (dictionary)',
     description:
-      'Dictionary of institution name variants / aliases mapped to their canonical institution, used to reconcile institution names across CGIAR systems.',
+      'Dictionary of institution name variants / aliases mapped to their canonical institution, used to reconcile institution names across CGIAR systems. Entries with source "ROR" carry the institution\'s ROR identifier as a full URI (for example https://ror.org/04c4bm785) in institutionCode; this is the only endpoint that exposes it.',
   })
   @ApiQuery({
     name: 'show',
