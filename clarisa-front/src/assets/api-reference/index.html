@@ -597,6 +597,12 @@
     table.doc-grid td.is-mono { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; }
     table.doc-grid.doc-grid--prose th { position: static; }
     table.doc-grid.doc-grid--prose td { vertical-align: top; }
+    /* Schema tab: a nested field sits one step right of its parent (CLR-51). */
+    table.doc-grid td.schema-field { padding-left: calc(14px + var(--depth, 0) * 20px); }
+    /* Breaks only at the <wbr> between the words of a model name, never inside `number`. */
+    table.doc-grid .schema-type { display: inline-block; height: auto; min-height: 21px; padding: 3px 9px; line-height: 15px; border-radius: 11px; white-space: normal; }
+    /* The copy of the type under the field name is for phones only (see the 720px block). */
+    table.doc-grid .schema-type--inline { display: none; }
 
     /* ── Filtros por columna ──────────────────────────────────────────── */
     .doc-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
@@ -740,6 +746,11 @@
          recortadas («CGIAR entities Ty…» / «cgiar-entity-typ…»). El nombre es
          lo que se toca; la ruta se lee entera en la página del endpoint. */
       .doc-row__meta { display: none; }
+      /* On a phone the Schema table keeps two columns: the type moves under the
+         field name, so three columns of minimum width never overflow the card. */
+      table.schema-grid td.schema-field { padding-left: calc(14px + var(--depth, 0) * 8px); }
+      table.schema-grid th:nth-child(2), table.schema-grid td:nth-child(2) { display: none; }
+      table.schema-grid .schema-type--inline { display: table; margin-top: 5px; }
       .doc-field input { font-size: 16px; } /* Safari amplía la página con campos <16px */
     }
   </style>
@@ -2675,10 +2686,15 @@ function renderSchema() {
   $('#tabBody').innerHTML = schemaTable(fieldRows(schema, specSchemas(), inferredModel()), false);
 }
 function schemaTable(entries, inferred) {
+  // The parent path may break after each dot: on a phone `replacedBy[].predecessorCode`
+  // in one piece pushed the Type column out of the card.
+  const breakable = text => esc(text).replace(/\./g, '.<wbr>').replace(/\[\]/g, '<wbr>[]');
+  // A model name (`SimpleRegionDto`) may break between its words, for the same reason.
+  const breakableType = text => esc(text).replace(/([a-z])([A-Z])/g, '$1<wbr>$2');
   const rows = entries.map(row => `
     <tr>
-      <td class="is-mono font-semibold text-brand-800" style="padding-left:${12 + row.depth * 20}px">${row.parent ? `<span class="font-normal text-ink-3">${esc(row.parent)}.</span>` : ''}${esc(row.name)} ${row.required ? '<span class="doc-tag doc-tag--error ml-1">required</span>' : ''}</td>
-      <td><span class="doc-tag doc-tag--muted doc-tag--mono">${esc(row.type)}</span></td>
+      <td class="schema-field is-mono font-semibold text-brand-800" style="--depth:${row.depth}">${row.parent ? `<span class="font-normal text-ink-3">${breakable(row.parent)}.<wbr></span>` : ''}${esc(row.name)} ${row.required ? '<span class="doc-tag doc-tag--error ml-1">required</span>' : ''}<span class="schema-type schema-type--inline doc-tag doc-tag--muted doc-tag--mono">${breakableType(row.type)}</span></td>
+      <td><span class="schema-type doc-tag doc-tag--muted doc-tag--mono">${breakableType(row.type)}</span></td>
       <td>${esc(row.description || '') || '<span class="text-ink-3">—</span>'}</td>
     </tr>`).join('');
   const hasNested = entries.some(row => row.depth > 0);
@@ -2687,7 +2703,7 @@ function schemaTable(entries, inferred) {
     ${inferred ? `<div class="mb-3">${note('Schema not published in the OpenAPI spec — fields inferred from live data.', 'doc-note--warn')}</div>` : ''}
     ${!inferred && liveParents.length ? `<div class="mb-3">${note(`The OpenAPI spec publishes ${liveParents.map(p => `<code class="docpill">${esc(p)}</code>`).join(', ')} with no fields — the fields listed under ${liveParents.length === 1 ? 'it' : 'them'} are read from live data.`, 'doc-note--warn')}</div>` : ''}
     ${hasNested ? `<p class="mb-3 mt-0 text-[13px] text-ink-2">Fields of a nested object are listed under it as <code class="docpill">parent.field</code>; fields of each item of a list, as <code class="docpill">parent[].field</code>.</p>` : ''}
-    ${proseTable(['Field', 'Type', 'Description'], rows)}`;
+    ${proseTable(['Field', 'Type', 'Description'], rows).replace('doc-grid doc-grid--prose', 'doc-grid doc-grid--prose schema-grid')}`;
 }
 
 /* ── CODE tab ─────────────────────────────────────────────────────── */
