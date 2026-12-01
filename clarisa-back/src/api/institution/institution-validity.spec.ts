@@ -738,34 +738,43 @@ describe('InstitutionRepository lifecycle invariants', () => {
       return String(query.mock.calls[0][0]);
     };
 
-    it('adds no validity predicate when the caller sends nothing', async () => {
-      const sql = await capture(FindAllOptions.SHOW_ALL);
+    // Only the filters matter here: `i.end_date is null` also appears in the
+    // select, inside the CASE that derives `validityStatus`. The filters are
+    // what follows the last join. (Since CLR-49 `show=all` writes no state
+    // filter, so the validity predicate may be the one that opens the WHERE.)
+    const filtersOf = (sql: string): string =>
+      sql.split(
+        'left join institution_types it on i.institution_type_id = it.id',
+      )[1];
 
-      // Only the WHERE clause matters here: `i.end_date is null` also appears
-      // in the select, inside the CASE that derives `validityStatus`.
-      const whereClause = sql.slice(sql.lastIndexOf('where i.is_active'));
-      expect(whereClause).not.toContain('and (i.end_date is null');
-      expect(whereClause).not.toContain('and i.end_date is not null');
+    it('adds no validity predicate when the caller sends nothing', async () => {
+      const filters = filtersOf(await capture(FindAllOptions.SHOW_ALL));
+
+      expect(filters).toBeDefined();
+      expect(filters).not.toContain('i.end_date');
     });
 
     it.each([
       [
         ValidityStatusOptions.SHOW_ONLY_ACTIVE,
-        'and (i.end_date is null or i.end_date > curdate())',
+        '(i.end_date is null or i.end_date > curdate())',
       ],
       [
         ValidityStatusOptions.SHOW_ONLY_ENDED,
-        'and i.end_date is not null and i.end_date <= curdate()',
+        'i.end_date is not null and i.end_date <= curdate()',
       ],
     ])('adds exactly one predicate for %s', async (status, predicate) => {
-      const sql = await capture(
+      for (const option of [
         FindAllOptions.SHOW_ALL,
-        undefined,
-        undefined,
-        status,
-      );
+        FindAllOptions.SHOW_ONLY_ACTIVE,
+      ]) {
+        const filters = filtersOf(
+          await capture(option, undefined, undefined, status),
+        );
 
-      expect(sql).toContain(predicate);
+        expect(filters.split(predicate)).toHaveLength(2);
+        expect(filters).toMatch(/^\s*where /);
+      }
     });
 
     it('treats an end date still in the future as usable', async () => {
