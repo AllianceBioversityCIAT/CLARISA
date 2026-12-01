@@ -24,6 +24,12 @@ interface SkeletonRow {
 
 type Row = AccessUser | SkeletonRow;
 
+interface RoleOption {
+  label: string;
+  value: number;
+  role: AccessRole;
+}
+
 /**
  * Users of CLARISA and the roles they hold (Héctor, 2026-09-29: «terminar la
  * sección de users para que yo pueda asignar tantos usuarios quiera a ese
@@ -116,9 +122,15 @@ export class ManageUserComponent implements OnInit, OnDestroy {
     return !!this.search.trim() || !!this.roleId || this.withoutRole;
   }
 
+  /** Same array while `roles` is the same (see `addableRoles` for why). */
   get roleOptions(): { label: string; value: number }[] {
-    return this.roles.map(role => ({ label: `${role.description} (${role.acronym})`, value: role.id }));
+    if (this.roleOptionsCache.roles !== this.roles) {
+      this.roleOptionsCache = { roles: this.roles, options: this.roles.map(role => ({ label: `${role.description} (${role.acronym})`, value: role.id })) };
+    }
+    return this.roleOptionsCache.options;
   }
+
+  private roleOptionsCache: { roles: AccessRole[] | null; options: { label: string; value: number }[] } = { roles: null, options: [] };
 
   isSkeleton(row: Row): row is SkeletonRow {
     return (row as SkeletonRow).skeleton === true;
@@ -257,11 +269,23 @@ export class ManageUserComponent implements OnInit, OnDestroy {
     this.drawerOpen = true;
   }
 
-  /** Roles the caller may give that this person does not hold yet. */
-  get addableRoles(): { label: string; value: number; role: AccessRole }[] {
+  /**
+   * Roles the caller may give that this person does not hold yet.
+   * The same array comes back while the roles behind it are the same: new
+   * option objects on every check make p-dropdown redraw its list between
+   * mousedown and click, and the first click on an option was lost.
+   */
+  get addableRoles(): RoleOption[] {
     const held = new Set((this.drawerUser?.roles ?? []).map(role => role.id));
-    return this.assignable.filter(role => !held.has(role.id)).map(role => ({ label: `${role.description} (${role.acronym})`, value: role.id, role }));
+    const roles = this.assignable.filter(role => !held.has(role.id));
+    const cached = this.addableCache;
+    if (roles.length !== cached.roles.length || roles.some((role, i) => role !== cached.roles[i])) {
+      this.addableCache = { roles, options: roles.map(role => ({ label: `${role.description} (${role.acronym})`, value: role.id, role })) };
+    }
+    return this.addableCache.options;
   }
+
+  private addableCache: { roles: AccessRole[]; options: RoleOption[] } = { roles: [], options: [] };
 
   /** The role picked in the drawer, to explain what it opens before adding it. */
   get addRoleSelected(): AccessRole | undefined {

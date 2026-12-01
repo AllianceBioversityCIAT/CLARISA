@@ -240,4 +240,26 @@ describe('ManageUserComponent', () => {
     component.addRoleId = 9;
     expect(component.addRoleSelected?.acronym).toBe('CONCEPTS_DA');
   });
+
+  it('hands the drawer picker the same options between checks, so a click on an option is not lost', async () => {
+    await create(jest.fn(() => of(page([user(1)]))));
+    component.openUser(component.users[0]);
+
+    // New objects on every change detection make p-dropdown redraw its list
+    // between mousedown and click, and the click lands on a removed <li>.
+    const first = component.addableRoles;
+    expect(component.addableRoles).toBe(first);
+
+    // When the person gains a role, the options do change.
+    component.drawerUser = { ...component.users[0], roles: [{ id: 9, acronym: 'CONCEPTS_DA', description: 'Concepts Data Admins' }] };
+    expect(component.addableRoles).not.toBe(first);
+    expect(component.addableRoles.map(option => option.value)).toEqual([1]);
+
+    // The «Filter by role» picker follows the same rule.
+    const filter = component.roleOptions;
+    expect(component.roleOptions).toBe(filter);
+    component.loadRoles();
+    expect(component.roleOptions).not.toBe(filter);
+    expect(component.roleOptions.map(option => option.value)).toEqual([9, 1]);
+  });
 });
