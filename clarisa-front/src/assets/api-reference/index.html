@@ -916,6 +916,8 @@ const state = {
   nav: 'home',              // 'home' | 'get-started' | 'endpoint' — active sidebar target
   current: null,            // { group, category, endpoint }
   rows: [], columns: [],    // flattened data of current endpoint
+  raw: [],                  // the same records as the API returns them (nested), for the inferred model
+  inferred: null,           // { route, node } — inferred model of `raw`, built once per endpoint
   filtered: [],
   sortKey: null, sortDir: 1,
   page: 1, pageSize: 25,       // pageSize is a number, or 'all' for a single page
@@ -1496,6 +1498,7 @@ async function selectEndpoint(gi, ci, route) {
   // fetch runs (seconds for Institutions) or if it fails, switching to Table
   // would show — and export — the other list under this title.
   state.rows = []; state.columns = []; state.filtered = [];
+  state.raw = []; state.inferred = null;
   state.loading = true; state.loadError = null;
   // Filters belong to the endpoint that was being looked at, not to the next one.
   state.filters = []; state.search = ''; state.picker = null; state.distinct = new Map();
@@ -1512,6 +1515,9 @@ async function selectEndpoint(gi, ci, route) {
       state.cache.set(route, raw);
     }
     const arr = Array.isArray(raw) ? raw : [raw];
+    // Another endpoint may have been opened while this one loaded.
+    if (state.current?.endpoint.route !== route) return;
+    state.raw = arr; state.inferred = null;
     state.rows = arr.map(r => flatten(r));
     state.columns = deriveColumns(state.rows, route);
     state.filtered = state.rows;
@@ -2464,38 +2470,223 @@ function jsonPreviewText() {
   return JSON.stringify(arr.slice(0, 50), null, 2);
 }
 
-/* ── SCHEMA tab ───────────────────────────────────────────────────── */
-function resolveRef(node) {
-  if (node?.$ref) {
-    const name = node.$ref.split('/').pop();
-    return state.spec?.components?.schemas?.[name] || {};
+/* ── Nested models (CLR-51) ───────────────────────────────────────────
+   A field can hold an object (countries → regionDTO) or a list of objects
+   (institutions → replacedBy). The spec writes those as `$ref`, as
+   `allOf: [{ $ref }]` (a $ref that carries its own description) or under
+   `items`; following only the first level printed `string`, `any` or a type
+   name the page never defined. For the endpoints that publish no schema, the
+   shape is inferred from the RAW response: the rows of the table are already
+   flattened (a list of objects becomes "A, B"), so they describe the table,
+   not the response.
+   Pure functions: they get the spec's `components.schemas` as an argument, so
+   api-reference-nested-models.spec.ts runs them as they are. */
+/* nested-models:start */
+const NEST_MAX_DEPTH = 4;
+const EMPTY_LIST_NOTE = 'Empty in every record of the current data, so its items cannot be described.';
+
+/* The model name a node points to: `$ref`, or `allOf` with a single `$ref`. */
+function refName(node) {
+  const ref = node?.$ref || (Array.isArray(node?.allOf) && node.allOf.length === 1 ? node.allOf[0]?.$ref : null);
+  return ref ? ref.split('/').pop() : null;
+}
+
+/* The node with its model resolved one step; the field's own description wins over the model's. */
+function resolveNode(node, schemas) {
+  const name = refName(node);
+  if (!name) return node || {};
+  const model = (schemas || {})[name] || {};
+  return { ...model, description: node.description || model.description };
+}
+
+/* A schema-like node from sample values: every record is read, so a list that
+   is empty in the first records still gets its fields from the others. */
+function inferNode(samples) {
+  const present = samples.filter(v => v !== null && v !== undefined);
+  if (!present.length) return { type: 'null' };
+  const nullable = present.length < samples.length;
+  if (present.some(Array.isArray)) {
+    return { type: 'array', items: inferNode(present.filter(Array.isArray).flat()), nullable };
   }
-  return node || {};
+  const objects = present.filter(v => typeof v === 'object');
+  if (objects.length) {
+    const keys = [];
+    objects.forEach(o => Object.keys(o).forEach(k => { if (!keys.includes(k)) keys.push(k); }));
+    const properties = {};
+    keys.forEach(k => { properties[k] = inferNode(objects.map(o => o[k])); });
+    return { type: 'object', properties, nullable };
+  }
+  const t = typeof present[0];
+  return { type: t === 'number' || t === 'boolean' ? t : 'string', nullable };
+}
+
+/* What the Type column says: the model name, `X[]` for lists, `unknown` when never seen. */
+function typeLabel(node) {
+  const name = refName(node);
+  if (name) return name;
+  if (!node) return 'any';
+  if (node.type === 'array') return typeLabel(node.items || {}) + '[]';
+  if (node.type === 'null') return 'unknown';
+  if (Array.isArray(node.enum)) return node.enum.map(e => JSON.stringify(e)).join(' | ');
+  return (node.type || 'object') + (node.format ? ` · ${node.format}` : '');
+}
+
+const hasFields = model => Object.keys(model?.properties || {}).length > 0;
+const LIVE_FIELDS_NOTE = 'not described in the OpenAPI spec — fields read from live data';
+const NO_FIELDS_NOTE = 'fields not described in the OpenAPI spec, and not present in the data loaded on this page';
+
+/* One row per field, nested fields right under their parent:
+   `replacedBy`, `replacedBy[].code`, `replacedBy[].name`… A model met again on
+   its own path (a region whose parent is a region) is named, not expanded.
+   `live` is the shape inferred from the response at the same place: a model
+   the spec publishes with no fields takes them from there (`fromLive`). */
+function fieldRows(node, schemas, live = null, prefix = '', depth = 0, seen = [], out = []) {
+  const rootName = refName(node);
+  let model = resolveNode(node, schemas);
+  let fromLive = false;
+  if (!hasFields(model) && live?.type === 'object' && hasFields(live)) { model = live; fromLive = true; }
+  const required = new Set(model.required || []);
+  const path = rootName ? [...seen, rootName] : seen;
+  Object.entries(model.properties || {}).forEach(([key, raw]) => {
+    const liveField = live?.properties?.[key] || null;
+    const def = resolveNode(raw, schemas);
+    const isList = def.type === 'array';
+    const inner = isList ? def.items || {} : raw;
+    const innerLive = isList ? liveField?.items || null : liveField;
+    const innerName = refName(inner);
+    const innerModel = resolveNode(inner, schemas);
+    const fieldPath = prefix ? `${prefix}.${key}` : key;
+    const neverSeen = isList && innerModel.type === 'null';
+    out.push({
+      path: fieldPath, parent: prefix, name: key, depth, fromLive,
+      type: typeLabel(raw), format: def.format || null,
+      required: required.has(key),
+      description: def.description || (neverSeen ? EMPTY_LIST_NOTE : '')
+    });
+    const loops = innerName && path.includes(innerName);
+    const expandable = hasFields(innerModel) || (innerLive?.type === 'object' && hasFields(innerLive));
+    if (expandable && depth < NEST_MAX_DEPTH && !loops) {
+      fieldRows(inner, schemas, innerLive, isList ? `${fieldPath}[]` : fieldPath, depth + 1, path, out);
+    }
+  });
+  return out;
+}
+
+/* TypeScript type of a spec field (nested models are written apart, by name). */
+function tsSpecType(node) {
+  const name = refName(node);
+  if (name) return name;
+  if (!node) return 'any';
+  if (node.type === 'array') return tsSpecType(node.items || {}) + '[]';
+  if (Array.isArray(node.enum)) return node.enum.map(e => JSON.stringify(e)).join(' | ');
+  if (node.type === 'integer' || node.type === 'number') return 'number';
+  return node.type || 'any';
+}
+
+/* An inferred node as a TypeScript type, nested objects written in place. */
+function tsLiteral(n, indent) {
+  if (n.type === 'array') return tsLiteral(n.items || {}, indent) + '[]';
+  if (n.type === 'null') return 'unknown';
+  if (n.type === 'object') {
+    const pad = '  '.repeat(indent + 1);
+    const lines = Object.entries(n.properties || {}).map(([k, v]) => `${pad}${k}: ${tsLiteral(v, indent + 1)}${v.nullable && v.type !== 'null' ? ' | null' : ''};`);
+    return `{\n${lines.join('\n')}\n${'  '.repeat(indent)}}`;
+  }
+  return n.type;
+}
+
+/* The response model and EVERY model it refers to, each as its own interface.
+   A model the spec publishes with no fields is written from `live`, the shape
+   inferred from the response at the place the model is used. */
+function tsModels(rootNode, rootName, schemas, live = null) {
+  const one = (name, model, liveNode) => {
+    if (!hasFields(model) && liveNode?.type === 'object' && hasFields(liveNode)) {
+      const body = tsLiteral(liveNode, 0).replace(/^\{\n/, `{\n  // ${LIVE_FIELDS_NOTE}\n`);
+      return `interface ${name} ${body}`;
+    }
+    if (!hasFields(model)) return `interface ${name} {\n  // ${NO_FIELDS_NOTE}\n}`;
+    const required = new Set(model.required || []);
+    const lines = Object.entries(model.properties || {}).map(([k, v]) => {
+      const desc = (v.description || resolveNode(v, schemas).description || '').replace(/\s+/g, ' ').trim();
+      return `  ${k}${required.has(k) ? '' : '?'}: ${tsSpecType(v)};${desc ? '  // ' + desc : ''}`;
+    });
+    return `interface ${name} {\n${lines.join('\n')}\n}`;
+  };
+  // [name, live node at that place] of every model a model refers to.
+  const refsOf = (model, liveNode) => {
+    const found = [];
+    const walk = (node, here) => {
+      if (!node) return;
+      const name = refName(node);
+      if (name) { found.push([name, here]); return; }
+      if (node.items) walk(node.items, here?.items || null);
+      Object.entries(node.properties || {}).forEach(([k, v]) => walk(v, here?.properties?.[k] || null));
+    };
+    Object.entries(model.properties || {}).forEach(([k, v]) => walk(v, liveNode?.properties?.[k] || null));
+    return found;
+  };
+  const rootModel = resolveNode(rootNode, schemas);
+  const blocks = [one(rootName, rootModel, live)];
+  const done = new Set([rootName]);
+  const queue = refsOf(rootModel, live);
+  while (queue.length) {
+    const [name, liveNode] = queue.shift();
+    if (done.has(name) || !(schemas || {})[name]) continue;
+    done.add(name);
+    blocks.push(one(name, schemas[name], liveNode));
+    queue.push(...refsOf(schemas[name], liveNode));
+  }
+  return blocks.join('\n\n');
+}
+
+/* An inferred shape as one interface. */
+function tsInferred(node, name) {
+  return `interface ${name} ${tsLiteral(node, 0)}`;
+}
+/* nested-models:end */
+
+/* ── SCHEMA tab ───────────────────────────────────────────────────── */
+const specSchemas = () => state.spec?.components?.schemas || {};
+function resolveRef(node) {
+  return resolveNode(node, specSchemas());
+}
+/* The shape of the current response read from its raw records, once per endpoint. */
+function inferredModel() {
+  const route = state.current?.endpoint.route;
+  if (state.inferred?.route !== route) state.inferred = { route, node: inferNode(state.raw || []) };
+  return state.inferred.node;
 }
 function renderSchema() {
   const op = specOpFor(state.current.endpoint.route);
   let schema = op?.responses?.['200']?.content?.['application/json']?.schema;
-  schema = resolveRef(schema);
-  if (schema.type === 'array') schema = resolveRef(schema.items);
-  const props = schema.properties;
+  if (schema?.type === 'array') schema = schema.items;
 
-  if (!props) {
+  if (!resolveRef(schema).properties) {
+    const inferred = inferredModel();
+    if (inferred.type === 'object') {
+      $('#tabBody').innerHTML = schemaTable(fieldRows(inferred, {}), true);
+      return;
+    }
+    // A list of plain values: one column, as the table shows it.
     const sample = state.rows[0] || {};
-    $('#tabBody').innerHTML = schemaTable(Object.keys(sample).map(k => [k, { type: typeof sample[k] }]), true);
+    $('#tabBody').innerHTML = schemaTable(Object.keys(sample).map(k => ({ path: k, parent: '', name: k, depth: 0, type: typeof sample[k], description: '' })), true);
     return;
   }
-  const required = new Set(schema.required || []);
-  $('#tabBody').innerHTML = schemaTable(Object.entries(props).map(([k, v]) => [k, resolveRef(v), required.has(k)]), false);
+  $('#tabBody').innerHTML = schemaTable(fieldRows(schema, specSchemas(), inferredModel()), false);
 }
 function schemaTable(entries, inferred) {
-  const rows = entries.map(([name, def, req]) => `
+  const rows = entries.map(row => `
     <tr>
-      <td class="is-mono font-semibold text-brand-800">${esc(name)} ${req ? '<span class="doc-tag doc-tag--error ml-1">required</span>' : ''}</td>
-      <td><span class="doc-tag doc-tag--muted doc-tag--mono">${esc(def.type || 'object')}${def.format ? ` · ${esc(def.format)}` : ''}</span></td>
-      <td>${esc(def.description || '') || '<span class="text-ink-3">—</span>'}</td>
+      <td class="is-mono font-semibold text-brand-800" style="padding-left:${12 + row.depth * 20}px">${row.parent ? `<span class="font-normal text-ink-3">${esc(row.parent)}.</span>` : ''}${esc(row.name)} ${row.required ? '<span class="doc-tag doc-tag--error ml-1">required</span>' : ''}</td>
+      <td><span class="doc-tag doc-tag--muted doc-tag--mono">${esc(row.type)}</span></td>
+      <td>${esc(row.description || '') || '<span class="text-ink-3">—</span>'}</td>
     </tr>`).join('');
+  const hasNested = entries.some(row => row.depth > 0);
+  const liveParents = [...new Set(entries.filter(row => row.fromLive && row.parent).map(row => row.parent))];
   return `
     ${inferred ? `<div class="mb-3">${note('Schema not published in the OpenAPI spec — fields inferred from live data.', 'doc-note--warn')}</div>` : ''}
+    ${!inferred && liveParents.length ? `<div class="mb-3">${note(`The OpenAPI spec publishes ${liveParents.map(p => `<code class="docpill">${esc(p)}</code>`).join(', ')} with no fields — the fields listed under ${liveParents.length === 1 ? 'it' : 'them'} are read from live data.`, 'doc-note--warn')}</div>` : ''}
+    ${hasNested ? `<p class="mb-3 mt-0 text-[13px] text-ink-2">Fields of a nested object are listed under it as <code class="docpill">parent.field</code>; fields of each item of a list, as <code class="docpill">parent[].field</code>.</p>` : ''}
     ${proseTable(['Field', 'Type', 'Description'], rows)}`;
 }
 
@@ -2536,7 +2727,7 @@ const PATH_VERSIONED = {
 
 function tsType(node) {
   if (!node) return 'any';
-  if (node.$ref) return node.$ref.split('/').pop();
+  if (refName(node)) return refName(node);
   if (node.type === 'array') {
     const it = node.items || {};
     const inner = it.$ref ? it.$ref.split('/').pop() : tsType(it);
@@ -2689,24 +2880,20 @@ function renderDoc() {
   let schemaNode = op?.responses?.['200']?.content?.['application/json']?.schema;
   let returnsArray = false;
   if (schemaNode?.type === 'array') { returnsArray = true; schemaNode = schemaNode.items; }
-  const modelName = schemaNode?.$ref ? schemaNode.$ref.split('/').pop() : (resolveRef(schemaNode).title || 'Response');
+  const modelName = refName(schemaNode) || resolveRef(schemaNode).title || 'Response';
   const model = resolveRef(schemaNode);
   const props = model.properties;
   let dtoBody;
   if (props) {
-    const required = new Set(model.required || []);
-    const lines = Object.entries(props).map(([k, v]) => {
-      const optional = required.has(k) ? '' : '?';
-      const t = tsType(v);
-      const desc = (resolveRef(v).description || v.description || '').replace(/\s+/g, ' ').trim();
-      return `  ${k}${optional}: ${t};${desc ? '  // ' + desc : ''}`;
-    });
-    const iface = `interface ${modelName} {\n${lines.join('\n')}\n}`;
+    // The response model and every model it refers to, so no field points at an undefined type.
     const returnLine = `// GET ${route} → ${returnsArray ? modelName + '[]' : modelName}`;
-    dtoBody = docCodeBlock(`${modelName}${returnsArray ? '[]' : ''}`, `${returnLine}\n\n${iface}`);
+    dtoBody = docCodeBlock(`${modelName}${returnsArray ? '[]' : ''}`, `${returnLine}\n\n${tsModels(schemaNode, modelName, specSchemas(), inferredModel())}`);
   } else {
+    const inferred = inferredModel();
     const sample = state.rows && state.rows[0];
-    if (sample) {
+    if (inferred.type === 'object') {
+      dtoBody = `<div class="mb-3">${note('Model not published in the OpenAPI spec — shape inferred from live data.', 'doc-note--warn')}</div>${docCodeBlock('Inferred shape', tsInferred(inferred, modelName))}`;
+    } else if (sample) {
       const lines = Object.keys(sample).map(k => `  ${k}: ${tsTypeOf(sample[k])};`);
       const shape = 'interface ' + modelName + ' {\n' + lines.join('\n') + '\n}';
       dtoBody = `<div class="mb-3">${note('Model not published in the OpenAPI spec — shape inferred from live data.', 'doc-note--warn')}</div>${docCodeBlock('Inferred shape', shape)}`;
