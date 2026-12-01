@@ -23,6 +23,7 @@ export interface ApiKeyRow {
   environment?: string;
   scopes?: string[];
   allowed_ips?: string[];
+  allowed_endpoints?: string[];
   usage_count: number;
   is_active: boolean;
   expires_at?: string;
@@ -88,6 +89,7 @@ export class ApiKeysPanelComponent implements OnInit {
       environment: [null, Validators.required],
       scopes: [[]],
       allowedIpsText: [''],
+      allowedEndpointsText: [''],
       expires_at: [null]
     });
   }
@@ -267,6 +269,7 @@ export class ApiKeysPanelComponent implements OnInit {
       environment: null,
       scopes: [],
       allowedIpsText: '',
+      allowedEndpointsText: '',
       expires_at: null
     });
     this.form.get('environment')?.enable();
@@ -283,6 +286,7 @@ export class ApiKeysPanelComponent implements OnInit {
       environment: key.environment ?? null,
       scopes: [...(key.scopes ?? [])],
       allowedIpsText: (key.allowed_ips ?? []).join(', '),
+      allowedEndpointsText: (key.allowed_endpoints ?? []).join('\n'),
       expires_at: key.expires_at ? new Date(key.expires_at) : null
     });
     // The environment lives in the prefix: changing it means rotating.
@@ -329,6 +333,11 @@ export class ApiKeysPanelComponent implements OnInit {
       body.allowed_ips = allowedIps;
     }
 
+    const allowedEndpoints = this.parseList(raw.allowedEndpointsText);
+    if (allowedEndpoints.length) {
+      body.allowed_endpoints = allowedEndpoints;
+    }
+
     if (raw.expires_at) {
       body.expires_at = new Date(raw.expires_at).toISOString();
     }
@@ -367,6 +376,7 @@ export class ApiKeysPanelComponent implements OnInit {
       mis_id: raw.mis_id ? Number(raw.mis_id) : null,
       scopes: this.cleanScopes(raw.scopes),
       allowed_ips: this.parseList(raw.allowedIpsText),
+      allowed_endpoints: this.parseList(raw.allowedEndpointsText),
       expires_at: raw.expires_at ? new Date(raw.expires_at).toISOString() : null
     };
 
