@@ -27,6 +27,7 @@ import { ValidityStatusOptions } from '../../shared/entities/enums/validity-stat
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard';
 import { PermissionGuard } from '../../shared/guards/permission.guard';
 import { UserData } from '../../shared/interfaces/user-data';
+import { INSTITUTION_VALIDITY_CONTRACT } from './institution-validity-contract';
 
 @ApiTags('Institution')
 @Controller()
@@ -44,7 +45,8 @@ export class InstitutionController {
   @ApiOperation({
     summary: 'List institutions',
     description:
-      'Official list of institutions registered in CLARISA, including their type, acronym, country offices and headquarters.',
+      'Official list of institutions registered in CLARISA, including their type, acronym, country offices and headquarters. ' +
+      INSTITUTION_VALIDITY_CONTRACT,
   })
   @ApiQuery({
     name: 'show',
@@ -97,6 +99,12 @@ export class InstitutionController {
   }
 
   @Get('get/:id')
+  @ApiOperation({
+    summary: 'Retrieve one institution',
+    description:
+      'One institution by its code, with the same fields as the list plus is_active. A retired institution still answers 200. ' +
+      INSTITUTION_VALIDITY_CONTRACT,
+  })
   async findOne(@Param('id', ParseIntPipe) id: number) {
     return await this.institutionService.findOne(id);
   }
