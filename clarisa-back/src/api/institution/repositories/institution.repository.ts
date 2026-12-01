@@ -206,27 +206,22 @@ export class InstitutionRepository
       whereValues.push(institutionIds.join(','));
     }
 
-    whereClause += `${whereClause ? ' and' : 'where'} i.is_active in (?)`;
-    let valueToPush: string;
-
-    if (option === FindAllOptions.SHOW_ALL) {
-      valueToPush = '1,0';
-    } else if (option === FindAllOptions.SHOW_ONLY_ACTIVE) {
-      valueToPush = '1';
-    } else {
-      valueToPush = '0';
+    // SHOW_ALL adds no state filter, as in every other catalog. It used to bind
+    // the single string '1,0' to `in (?)`, which MySQL reads as 1 (CLR-49).
+    const activeFlag = InstitutionRepository._activeFlag(option);
+    if (activeFlag !== null) {
+      whereClause += `${whereClause ? ' and' : 'where'} i.is_active in (?)`;
+      whereValues.push(activeFlag);
     }
-
-    whereValues.push(valueToPush);
 
     // Additive and opt-in. The default (SHOW_ALL) adds nothing to the clause,
     // so a caller that sends no `status` gets the exact same rows as today.
     if (validityStatus === ValidityStatusOptions.SHOW_ONLY_ACTIVE) {
       // An end date still in the future is not a retirement yet: the
       // institution is usable until that day inclusive.
-      whereClause += ' and (i.end_date is null or i.end_date > curdate())';
+      whereClause += `${whereClause ? ' and' : 'where'} (i.end_date is null or i.end_date > curdate())`;
     } else if (validityStatus === ValidityStatusOptions.SHOW_ONLY_ENDED) {
-      whereClause += ' and i.end_date is not null and i.end_date <= curdate()';
+      whereClause += `${whereClause ? ' and' : 'where'} i.end_date is not null and i.end_date <= curdate()`;
     }
 
     const query: string = `
@@ -263,6 +258,17 @@ export class InstitutionRepository
     );
   }
 
+  /**
+   * Value bound to `i.is_active in (?)` for an option, or null when the option
+   * asks for every institution and no state filter must be written.
+   */
+  private static _activeFlag(option: FindAllOptions): string | null {
+    if (option === FindAllOptions.SHOW_ALL) {
+      return null;
+    }
+    return option === FindAllOptions.SHOW_ONLY_ACTIVE ? '1' : '0';
+  }
+
   private _getQueryForInstitutionSimple(
     option: FindAllOptions = FindAllOptions.SHOW_ONLY_ACTIVE,
     addInstitutionRelated: boolean = false,
@@ -273,7 +279,9 @@ export class InstitutionRepository
       whereClause += `where i.id = ?`;
     }
 
-    whereClause += `${whereClause ? ' and' : 'where'} i.is_active in (?)`;
+    if (InstitutionRepository._activeFlag(option) !== null) {
+      whereClause += `${whereClause ? ' and' : 'where'} i.is_active in (?)`;
+    }
 
     return `
       select i.id as code, i.acronym, c.name as hqLocation, c.iso_alpha_2 as hqLocationISOalpha2,
@@ -313,20 +321,13 @@ export class InstitutionRepository
       whereValues.push(institutionId);
     }
 
-    let valueToPush: string;
-
-    if (option === FindAllOptions.SHOW_ALL) {
-      valueToPush = '1,0';
-    } else if (option === FindAllOptions.SHOW_ONLY_ACTIVE) {
-      valueToPush = '1';
-    } else {
-      valueToPush = '0';
+    const activeFlag = InstitutionRepository._activeFlag(option);
+    if (activeFlag !== null) {
+      whereValues.push(activeFlag);
     }
 
-    whereValues.push(valueToPush);
-
     return await this.query(
-      this._getQueryForInstitutionSimple(option, true),
+      this._getQueryForInstitutionSimple(option, true, institutionId),
       whereValues,
     ).catch((error) => {
       throw Error(`Error fetching simple old institutions: ${error}`);
@@ -351,16 +352,13 @@ export class InstitutionRepository
       whereValues.push(institutionId);
     }
 
-    whereValues.push(
-      option === FindAllOptions.SHOW_ALL
-        ? '1,0'
-        : option === FindAllOptions.SHOW_ONLY_ACTIVE
-          ? '1'
-          : '0',
-    );
+    const activeFlag = InstitutionRepository._activeFlag(option);
+    if (activeFlag !== null) {
+      whereValues.push(activeFlag);
+    }
 
     return await this.query(
-      this._getQueryForInstitutionSimple(option),
+      this._getQueryForInstitutionSimple(option, false, institutionId),
       whereValues,
     ).catch((error) => {
       throw Error(`Error fetching simple institutions: ${error}`);
