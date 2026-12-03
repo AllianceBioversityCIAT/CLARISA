@@ -1617,8 +1617,8 @@ function deriveColumns(rows, route) {
    the spec does not say, nothing is shown rather than a guess. */
 function tokenTag(op) {
   const needs = op?.['x-clarisa-requires-token'];
-  if (needs === true) return '<span class="doc-tag doc-tag--warn shrink-0" title="This endpoint answers only to a request that carries valid credentials">Token required</span>';
-  if (needs === false) return '<span class="doc-tag doc-tag--ok shrink-0" title="Anyone can call this endpoint without credentials">No token required</span>';
+  if (needs === true) return '<span class="doc-tag doc-tag--warn mt-1" title="This endpoint answers only to a request that carries valid credentials">Token required</span>';
+  if (needs === false) return '<span class="doc-tag doc-tag--ok mt-1" title="Anyone can call this endpoint without credentials">No token required</span>';
   return '';
 }
 
@@ -1640,13 +1640,12 @@ function renderEndpointShell(loading, error = null) {
           <h1 class="doc-page__title">${esc(endpoint.name)}</h1>
           ${desc ? `<p class="doc-page__hint">${esc(desc)}</p>` : ''}
         </div>
-        ${!inSpec && state.spec ? '<span class="doc-tag doc-tag--warn mt-1">Not in the public spec</span>' : ''}
+        ${!inSpec && state.spec ? '<span class="doc-tag doc-tag--warn mt-1">Not in the public spec</span>' : tokenTag(op)}
       </div>
 
       <div class="doc-card mb-4 flex items-center gap-3 px-3 py-2">
         <span class="doc-method">GET</span>
         <code class="min-w-0 flex-1 truncate font-mono text-[13px] font-medium text-ink" title="${esc(url)}">${esc(url)}</code>
-        ${tokenTag(op)}
         <button type="button" class="doc-btn doc-btn--outline doc-btn--icon" onclick="copyText(${attr(url)}, this)" aria-label="Copy the URL" title="Copy the URL">${ICON.copy}</button>
         <a href="${esc(url)}" target="_blank" rel="noopener" class="doc-btn doc-btn--outline doc-btn--icon" aria-label="Open the raw response in a new tab" title="Open in a new tab">${ICON.open}</a>
       </div>
