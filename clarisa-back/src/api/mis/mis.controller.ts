@@ -61,11 +61,13 @@ export class MisController {
     return this._misService.setActive(id, true, userData);
   }
 
+  @UseGuards(JwtAuthGuard)
   @Get()
   async findAll(@Query('show') show: FindAllOptions) {
     return await this._misService.findAll(show);
   }
 
+  @UseGuards(JwtAuthGuard)
   @Get('get/:id')
   async findOne(@Param('id', ParseIntPipe) id: number) {
     return await this._misService.findOne(id);

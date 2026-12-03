@@ -11,7 +11,10 @@ import {
   Res,
   HttpStatus,
   HttpException,
+  UseGuards,
 } from '@nestjs/common';
+import { PermissionGuard } from '../../shared/guards/permission.guard';
+import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard';
 import { Response } from 'express';
 import { FindAllOptions } from '../../shared/entities/enums/find-all-options';
 import { BiParameterService } from './bi-parameter.service';
@@ -24,21 +27,25 @@ import { BiParameter } from './entities/bi-parameter.entity';
 export class BiParameterController {
   constructor(private readonly biParameterService: BiParameterService) {}
 
+  @UseGuards(JwtAuthGuard)
   @Get()
   async findAll(@Query('show') show: FindAllOptions) {
     return await this.biParameterService.findAll(show);
   }
 
+  @UseGuards(JwtAuthGuard)
   @Get('getUnitAll')
   async findAllUnitParams() {
     return await this.biParameterService.findAllUnitParametersBi();
   }
 
+  @UseGuards(JwtAuthGuard)
   @Get('get/:id')
   async findOne(@Param('id', ParseIntPipe) id: number) {
     return await this.biParameterService.findOne(id);
   }
 
+  @UseGuards(JwtAuthGuard, PermissionGuard)
   @Patch('update')
   async update(
     @Res() res: Response,
