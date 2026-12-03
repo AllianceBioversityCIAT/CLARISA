@@ -1,5 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 import { AppConfig } from './shared/utils/app-config';
+import { PublicOpenApiHolder } from './shared/swagger/public-openapi.holder';
 
 /**
  * The GlobalModule class serves as a placeholder for global configurations
@@ -10,7 +11,7 @@ import { AppConfig } from './shared/utils/app-config';
  */
 @Global()
 @Module({
-  providers: [AppConfig],
-  exports: [AppConfig],
+  providers: [AppConfig, PublicOpenApiHolder],
+  exports: [AppConfig, PublicOpenApiHolder],
 })
 export class GlobalModule {}
