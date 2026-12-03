@@ -19,6 +19,7 @@ import { BasicAuthMiddleware } from './shared/guards/basic-auth.middleware';
 import { ContentEditingLockMiddleware } from './shared/guards/content-editing-lock.middleware';
 import { RequestLoggingInterceptor } from './shared/interceptors/request-logging.interceptor';
 import { ResponseFormattingInterceptor } from './shared/interceptors/response-formatting.interceptor';
+import { DataLicenseMiddleware } from './shared/licensing/data-license.middleware';
 import { ExceptionsFilter } from './shared/filters/exceptions.filter';
 import { IntegrationModule } from './integration/integration.module';
 import { CacheModule } from '@nestjs/cache-manager';
@@ -67,6 +68,10 @@ import { GlobalConceptsUriModule } from './api/global-concepts/global-concepts.m
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
+    // License header of the public lists (CLR-27); decides by path itself.
+    consumer
+      .apply(DataLicenseMiddleware)
+      .forRoutes({ path: 'api/*', method: RequestMethod.GET });
     consumer
       .apply(BasicAuthMiddleware)
       .forRoutes(

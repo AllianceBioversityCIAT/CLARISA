@@ -5,6 +5,7 @@ import {
   recordLookupPath,
 } from './public-endpoints';
 import { requiresToken } from './route-guards';
+import { licenseForSpecPath } from '../licensing/data-licenses';
 
 type Paths = OpenAPIObject['paths'];
 type Operation = NonNullable<Paths[string]['get']>;
@@ -29,7 +30,12 @@ export function filterPublicPaths(
   paths: Paths,
   guardsByPath?: Map<string, string[]>,
 ): Paths {
-  const withAuth = (path: string, op: Operation): Operation => {
+  const withAuth = (path: string, rawOp: Operation): Operation => {
+    // CLR-27: the data license of every published GET (vendor key).
+    const license = licenseForSpecPath(path);
+    const op = license
+      ? ({ ...rawOp, 'x-clarisa-license': license } as Operation)
+      : rawOp;
     if (!guardsByPath) return op;
     const needsToken = requiresToken(guardsByPath, path);
     if (needsToken === undefined) return op;
