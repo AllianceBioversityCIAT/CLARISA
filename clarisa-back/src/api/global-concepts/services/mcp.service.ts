@@ -2,7 +2,6 @@ import { DEFAULT_SCHEME_CODE } from '../global-concepts.config';
 import { Injectable, Optional } from '@nestjs/common';
 import {
   McpJsonRpcServer,
-  MCP_PROTOCOL_VERSIONS,
   ToolError,
 } from '../../../shared/mcp/mcp-json-rpc-server';
 export {
