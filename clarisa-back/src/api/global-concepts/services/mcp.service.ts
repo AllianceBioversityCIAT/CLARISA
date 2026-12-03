@@ -1,5 +1,14 @@
 import { DEFAULT_SCHEME_CODE } from '../global-concepts.config';
-import { HttpException, Injectable, Optional } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import {
+  McpJsonRpcServer,
+  MCP_PROTOCOL_VERSIONS,
+  ToolError,
+} from '../../../shared/mcp/mcp-json-rpc-server';
+export {
+  MCP_PROTOCOL_VERSIONS,
+  type JsonRpcResponse,
+} from '../../../shared/mcp/mcp-json-rpc-server';
 import { GcUsageKind } from '../entities/gc-usage-daily.entity';
 import { UsageService } from './usage.service';
 import { PublicConcept } from '../utils/concept-presenter';
@@ -9,25 +18,8 @@ import {
   MAX_SUGGEST_TEXT,
 } from './concepts-suggest.service';
 
-/** Protocol revisions this server speaks; the first is the preferred one. */
-export const MCP_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
-
 const SERVER_INFO = { name: 'clarisa-concepts', version: '1.0.0' };
 const MAX_RESULTS = 50;
-
-interface JsonRpcRequest {
-  jsonrpc: '2.0';
-  id?: string | number | null;
-  method: string;
-  params?: Record<string, unknown>;
-}
-
-export interface JsonRpcResponse {
-  jsonrpc: '2.0';
-  id: string | number | null;
-  result?: unknown;
-  error?: { code: number; message: string; data?: unknown };
-}
 
 const schemeArg = {
   type: 'string',
@@ -99,8 +91,6 @@ export const MCP_TOOLS = [
   annotations: { readOnlyHint: true, openWorldHint: false },
 }));
 
-class ToolError extends Error {}
-
 /**
  * A stateless MCP server (Streamable HTTP, JSON responses only) over the
  * public read of Global Concepts (D7). Hand-written JSON-RPC instead of the
@@ -109,91 +99,28 @@ class ToolError extends Error {}
  * already returns: approved and deprecated concepts only.
  */
 @Injectable()
-export class McpService {
+export class McpService extends McpJsonRpcServer {
+  protected readonly serverInfo = SERVER_INFO;
+  protected readonly tools = MCP_TOOLS;
+  protected readonly instructions =
+    'Official CGIAR vocabulary served by CLARISA. Answer with the definitions these tools ' +
+    'return and cite the term URI. If a concept is not found, say it is not in the official ' +
+    'register instead of defining it yourself. Deprecated concepts point to their replacement.';
+
   constructor(
     private readonly read: ConceptsReadService,
     private readonly suggester: ConceptsSuggestService,
     @Optional() private readonly usage?: UsageService,
-  ) {}
-
-  /** Handles one JSON-RPC message; `null` for notifications (no answer). */
-  async handle(msg: unknown): Promise<JsonRpcResponse | null> {
-    const req = msg as JsonRpcRequest;
-    const isNotification =
-      req && typeof req === 'object' && !('id' in req) && !!req.method;
-    const id =
-      req && typeof req === 'object' && 'id' in req ? (req.id ?? null) : null;
-    if (
-      !req ||
-      typeof req !== 'object' ||
-      req.jsonrpc !== '2.0' ||
-      typeof req.method !== 'string'
-    ) {
-      return this.error(id, -32600, 'Invalid request');
-    }
-    if (isNotification) return null;
-    try {
-      switch (req.method) {
-        case 'initialize':
-          return this.ok(id, this.initialize(req.params));
-        case 'ping':
-          return this.ok(id, {});
-        case 'tools/list':
-          return this.ok(id, { tools: MCP_TOOLS });
-        case 'tools/call':
-          return this.ok(id, await this.call(req.params));
-        default:
-          return this.error(id, -32601, `Method not found: ${req.method}`);
-      }
-    } catch (err) {
-      if (err instanceof InvalidParams)
-        return this.error(id, -32602, err.message);
-      return this.error(id, -32603, 'Internal error');
-    }
+  ) {
+    super();
   }
 
-  private initialize(params: Record<string, unknown> = {}) {
-    const asked = String(params?.protocolVersion ?? '');
-    return {
-      protocolVersion: MCP_PROTOCOL_VERSIONS.includes(asked)
-        ? asked
-        : MCP_PROTOCOL_VERSIONS[0],
-      capabilities: { tools: { listChanged: false } },
-      serverInfo: SERVER_INFO,
-      instructions:
-        'Official CGIAR vocabulary served by CLARISA. Answer with the definitions these tools ' +
-        'return and cite the term URI. If a concept is not found, say it is not in the official ' +
-        'register instead of defining it yourself. Deprecated concepts point to their replacement.',
-    };
-  }
-
-  private async call(params: Record<string, unknown> = {}) {
-    const name = params?.name;
-    const args = (params?.arguments ?? {}) as Record<string, unknown>;
-    if (typeof args !== 'object' || Array.isArray(args))
-      throw new InvalidParams('arguments must be an object');
-    const tool = MCP_TOOLS.find((t) => t.name === name);
-    if (!tool) throw new InvalidParams(`Unknown tool: ${String(name)}`);
+  protected async callTool(name: string, args: Record<string, unknown>) {
     const scheme = str(args.scheme) || DEFAULT_SCHEME_CODE;
-    try {
-      const data = await this.run(tool.name, scheme, args);
-      // The tool name only: arguments (a query, a text) are never stored.
-      this.usage?.record(scheme, GcUsageKind.MCP, tool.name);
-      return {
-        content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
-        structuredContent: data,
-        isError: false,
-      };
-    } catch (err) {
-      // Tool failures are results the model can read, not protocol errors.
-      const message =
-        err instanceof ToolError
-          ? err.message
-          : err instanceof HttpException
-            ? err.message
-            : 'The tool failed';
-      return { content: [{ type: 'text', text: message }], isError: true };
-    }
+    const data = await this.run(name, scheme, args);
+    // The tool name only: arguments (a query, a text) are never stored.
+    this.usage?.record(scheme, GcUsageKind.MCP, name);
+    return data;
   }
 
   private async run(
@@ -257,21 +184,7 @@ export class McpService {
     }
     throw new ToolError(`Unknown tool: ${name}`);
   }
-
-  private ok(id: JsonRpcResponse['id'], result: unknown): JsonRpcResponse {
-    return { jsonrpc: '2.0', id, result };
-  }
-
-  error(
-    id: JsonRpcResponse['id'],
-    code: number,
-    message: string,
-  ): JsonRpcResponse {
-    return { jsonrpc: '2.0', id, error: { code, message } };
-  }
 }
-
-class InvalidParams extends Error {}
 
 const str = (v: unknown) =>
   typeof v === 'string' && v.trim() ? v.trim() : undefined;
