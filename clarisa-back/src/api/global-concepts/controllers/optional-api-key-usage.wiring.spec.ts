@@ -9,6 +9,7 @@ import { ConceptUriController } from './concept-uri.controller';
 import { GlobalConceptsMcpController } from './global-concepts-mcp.controller';
 import { GlobalConceptsAdminController } from './global-concepts-admin.controller';
 import { GlobalConceptsPlatformController } from './global-concepts-requests.controller';
+import { ApiMcpController } from '../../mcp-discovery/api-mcp.controller';
 import { OptionalApiKeyUsageInterceptor } from '../../../shared/interceptors/optional-api-key-usage.interceptor';
 
 /** Every route handler of a controller: `[name, method, path]`. */
@@ -73,6 +74,26 @@ describe('OptionalApiKeyUsageInterceptor wiring', () => {
     expect(intercepts(GlobalConceptsMcpController, 'post')).toBe(true);
     expect(intercepts(GlobalConceptsMcpController, 'get')).toBe(false);
     expect(intercepts(GlobalConceptsMcpController, 'remove')).toBe(false);
+  });
+
+  it('covers the discovery MCP POST (api/mcp), and not its 405 answers', () => {
+    expect(intercepts(ApiMcpController, 'post')).toBe(true);
+    expect(intercepts(ApiMcpController, 'get')).toBe(false);
+    expect(intercepts(ApiMcpController, 'remove')).toBe(false);
+  });
+
+  it('lists the discovery MCP routes (a new one must be looked at)', () => {
+    expect(
+      routesOf(ApiMcpController)
+        .map(([, m, p]) => `${RequestMethod[m]} ${p}`)
+        .sort(),
+    ).toEqual(['DELETE /', 'GET /', 'POST /']);
+  });
+
+  it('keeps the discovery MCP controller out of the OpenAPI document', () => {
+    expect(
+      Reflect.getMetadata('swagger/apiExcludeController', ApiMcpController),
+    ).toBeTruthy();
   });
 
   it.each([
