@@ -27,26 +27,31 @@ import { PermissionGuard } from '../../shared/guards/permission.guard';
 export class UserController {
   constructor(private readonly userService: UserService) {}
 
+  @UseGuards(JwtAuthGuard)
   @Get()
   findAll(@Query('show') show: FindAllOptions) {
     return this.userService.findAll(show);
   }
 
+  @UseGuards(JwtAuthGuard)
   @Get('findByEmail/:email')
   async findByEmail(@Param('email') email: string) {
     return await this.userService.findOneByEmail(email);
   }
 
+  @UseGuards(JwtAuthGuard)
   @Get('findByUsername/:username')
   async findByUsername(@Param('username') username: string) {
     return await this.userService.findOneByUsername(username);
   }
 
+  @UseGuards(JwtAuthGuard)
   @Get('get/:id')
   async findOne(@Param('id', ParseIntPipe) id: number) {
     return await this.userService.findOne(id);
   }
 
+  @UseGuards(JwtAuthGuard)
   @Get('search')
   async getUsersPagination(@Query() { offset, limit }: PaginationParams) {
     return this.userService.getUsersPagination(offset, limit);
