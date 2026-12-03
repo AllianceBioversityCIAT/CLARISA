@@ -8,6 +8,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { versionExtractor } from './shared/interfaces/version-extractor';
 import { AppConfig } from './shared/utils/app-config';
 import { filterPublicPaths } from './shared/swagger/public-openapi';
+import { PublicOpenApiHolder } from './shared/swagger/public-openapi.holder';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -128,6 +129,9 @@ function configurePublicOpenApi(app: INestApplication): void {
     }
     swaggerDocument.components.schemas = prunedSchemas as never;
   }
+
+  // The MCP endpoint discovery reads this same document (no second list).
+  app.get(PublicOpenApiHolder).set(swaggerDocument);
 
   SwaggerModule.setup('api-docs', app, swaggerDocument, {
     jsonDocumentUrl: 'api-docs-json',
