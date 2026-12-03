@@ -95,3 +95,50 @@ describe('PUBLIC_RECORD_LOOKUPS', () => {
     );
   });
 });
+
+describe('filterPublicPaths with the route guards', () => {
+  const spec: Paths = {
+    '/api/countries': { get: getOp() },
+    '/api/accounts': { get: getOp() },
+    '/api/unknown': { get: getOp() },
+  };
+  const guards = new Map<string, string[]>([
+    ['/api/countries', []],
+    ['/api/accounts', ['JwtAuthGuard']],
+  ]);
+  const lists = ['/api/countries', '/api/accounts', '/api/unknown'];
+
+  beforeAll(() => {
+    PUBLIC_OPENAPI_PATHS.push(...lists);
+  });
+  afterAll(() => {
+    PUBLIC_OPENAPI_PATHS.splice(PUBLIC_OPENAPI_PATHS.length - lists.length);
+  });
+
+  it('marks an open GET as needing no token', () => {
+    const out = filterPublicPaths(spec, guards);
+    expect(out['/api/countries'].get).toMatchObject({
+      security: [],
+      'x-clarisa-requires-token': false,
+    });
+  });
+
+  it('marks a guarded GET as needing a token', () => {
+    const out = filterPublicPaths(spec, guards);
+    expect(out['/api/accounts'].get).toMatchObject({
+      security: [{ bearer: [] }],
+      'x-clarisa-requires-token': true,
+    });
+  });
+
+  it('never guesses for a path the guards map does not know', () => {
+    const op = filterPublicPaths(spec, guards)['/api/unknown'].get;
+    expect(op).not.toHaveProperty('x-clarisa-requires-token');
+    expect(op).not.toHaveProperty('security');
+  });
+
+  it('leaves the spec untouched without a guards map', () => {
+    const op = filterPublicPaths(spec)['/api/countries'].get;
+    expect(op).not.toHaveProperty('x-clarisa-requires-token');
+  });
+});
