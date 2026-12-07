@@ -503,6 +503,7 @@
     .doc-hero__title { margin: 0; max-width: 18ch; font-size: 32px; font-weight: 800; line-height: 1.1; letter-spacing: -0.025em; color: #fff; }
     .doc-hero__text { margin: 14px 0 0; max-width: 60ch; color: var(--forest-muted); font-size: 15px; line-height: 1.6; }
     .doc-hero__text b { color: var(--forest-ink); font-weight: 600; }
+    .doc-hero__text a { color: var(--forest-ink); font-weight: 600; text-decoration: underline; }
     .doc-hero__stats { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
     .doc-stat {
       display: flex; flex-direction: column; gap: 3px;
@@ -1371,6 +1372,8 @@ function renderGetStarted() {
           CLARISA serves CGIAR's official control lists as a service. Reads of the public
           catalogs are open, and each endpoint on this page says whether it needs a token.
           Platforms that integrate with CLARISA use an <b>API token</b>.
+          CLARISA's own lists are published under <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0 1.0</a>;
+          lists taken from external standards (ISO, UN) follow the terms of their source, and each endpoint shows which applies.
         </p>
       </section>
 
@@ -1622,6 +1625,17 @@ function tokenTag(op) {
   return '';
 }
 
+/* Data license of the endpoint (CLR-27), from `x-clarisa-license`: CC0 lists
+   say "License: CC0 1.0", lists that carry an external standard say
+   "Source: <name>" and link to that source's terms. Absent -> nothing. */
+function licenseTag(op) {
+  const l = op?.['x-clarisa-license'];
+  if (!l || !l.url) return '';
+  const label = l.name ? 'License: ' + l.name : 'Source: ' + l.source;
+  const title = l.name ? 'This list is published under the ' + l.name + ' license' : 'This list carries an external standard and follows the terms of its source';
+  return `<a href="${esc(l.url)}" target="_blank" rel="noopener" class="doc-tag doc-tag--muted mt-1" style="height:auto;min-height:21px;padding-top:2px;padding-bottom:2px;max-width:100%;white-space:normal" title="${esc(title)}">${esc(label)}</a>`;
+}
+
 function renderEndpointShell(loading, error = null) {
   const { group, category, endpoint } = state.current;
   const op = specOpFor(endpoint.route);
@@ -1640,7 +1654,9 @@ function renderEndpointShell(loading, error = null) {
           <h1 class="doc-page__title">${esc(endpoint.name)}</h1>
           ${desc ? `<p class="doc-page__hint">${esc(desc)}</p>` : ''}
         </div>
-        ${!inSpec && state.spec ? '<span class="doc-tag doc-tag--warn mt-1">Not in the public spec</span>' : tokenTag(op)}
+        <div class="flex flex-wrap items-start gap-2" style="max-width:100%">
+          ${!inSpec && state.spec ? '<span class="doc-tag doc-tag--warn mt-1">Not in the public spec</span>' : tokenTag(op) + licenseTag(op)}
+        </div>
       </div>
 
       <div class="doc-card mb-4 flex items-center gap-3 px-3 py-2">
