@@ -1368,9 +1368,9 @@ function renderGetStarted() {
         <div class="doc-hero__eyebrow">Get started</div>
         <h1 class="doc-hero__title">Authenticating with the CLARISA API</h1>
         <p class="doc-hero__text">
-          CLARISA serves CGIAR's official control lists as a service. Browsing the public
-          catalogs on this page needs no setup — but to consume the API from your own system
-          you authenticate with an <b>API token</b>.
+          CLARISA serves CGIAR's official control lists as a service. Reads of the public
+          catalogs are open, and each endpoint on this page says whether it needs a token.
+          Platforms that integrate with CLARISA use an <b>API token</b>.
         </p>
       </section>
 
@@ -1612,6 +1612,16 @@ function deriveColumns(rows, route) {
   return [...leading, ...cols.filter(c => !leading.includes(c))].filter(c => !hidden.includes(c));
 }
 
+/* Whether the endpoint needs a token (CLR-17). The back reads it from the
+   guards the code declares and sends it as `x-clarisa-requires-token`; when
+   the spec does not say, nothing is shown rather than a guess. */
+function tokenTag(op) {
+  const needs = op?.['x-clarisa-requires-token'];
+  if (needs === true) return '<span class="doc-tag doc-tag--warn mt-1" title="This endpoint answers only to a request that carries valid credentials">Token required</span>';
+  if (needs === false) return '<span class="doc-tag doc-tag--ok mt-1" title="Anyone can call this endpoint without credentials">No token required</span>';
+  return '';
+}
+
 function renderEndpointShell(loading, error = null) {
   const { group, category, endpoint } = state.current;
   const op = specOpFor(endpoint.route);
@@ -1630,7 +1640,7 @@ function renderEndpointShell(loading, error = null) {
           <h1 class="doc-page__title">${esc(endpoint.name)}</h1>
           ${desc ? `<p class="doc-page__hint">${esc(desc)}</p>` : ''}
         </div>
-        ${!inSpec && state.spec ? '<span class="doc-tag doc-tag--warn mt-1">Not in the public spec</span>' : ''}
+        ${!inSpec && state.spec ? '<span class="doc-tag doc-tag--warn mt-1">Not in the public spec</span>' : tokenTag(op)}
       </div>
 
       <div class="doc-card mb-4 flex items-center gap-3 px-3 py-2">
