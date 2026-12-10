@@ -167,16 +167,35 @@ export class GlossaryFieldsDialogComponent implements OnDestroy {
     this.codeEdited = true;
   }
 
+  // Option arrays stay the same until their source array changes: PrimeNG redraws its option list on every new
+  // [options] array, and a fresh one per change detection made a click on an option land on a list already gone.
+  private existingCache: { fields: GlossaryEffectiveField[]; schema: GlossarySchemaField[]; options: { label: string; value: string }[] } | null =
+    null;
+  private listCache: { source: GlossaryFieldList[]; options: { label: string; value: string }[] } | null = null;
+
   /** The schema fields the group does not have yet, as dropdown options. */
   get existingOptions(): { label: string; value: string }[] {
-    const have = new Set(this.fields.map(field => field.code));
-    return this.schemaFields
-      .filter(field => !have.has(field.code) && field.code !== PORTFOLIOS_FIELD)
-      .map(field => ({ label: `${field.label} · ${this.typeLabels[field.type] ?? field.type}`, value: field.code }));
+    if (this.existingCache?.fields !== this.fields || this.existingCache?.schema !== this.schemaFields) {
+      const have = new Set(this.fields.map(field => field.code));
+      this.existingCache = {
+        fields: this.fields,
+        schema: this.schemaFields,
+        options: this.schemaFields
+          .filter(field => !have.has(field.code) && field.code !== PORTFOLIOS_FIELD)
+          .map(field => ({ label: `${field.label} · ${this.typeLabels[field.type] ?? field.type}`, value: field.code }))
+      };
+    }
+    return this.existingCache.options;
   }
 
   get listOptions(): { label: string; value: string }[] {
-    return this.fieldLists.map(list => ({ label: `${list.label} (${list.count})`, value: list.code }));
+    if (this.listCache?.source !== this.fieldLists) {
+      this.listCache = {
+        source: this.fieldLists,
+        options: this.fieldLists.map(list => ({ label: `${list.label} (${list.count})`, value: list.code }))
+      };
+    }
+    return this.listCache.options;
   }
 
   get newNeedsList(): boolean {

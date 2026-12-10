@@ -343,9 +343,21 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
     return Math.max(0, Number(group?.depth ?? 1) - 1);
   }
 
-  /** Parent choices of the new-group dialog: every group, indented by depth. */
+  private parentOptionsCache: { source: GlossaryGroup[]; options: { label: string; value: string }[] } | null = null;
+
+  /**
+   * Parent choices of the new-group dialog: every group, indented by depth.
+   * Same array until `groups` changes: PrimeNG redraws its option list on every new [options] array, and a
+   * fresh one per change detection made the click on a parent land on a list that was already gone.
+   */
   get parentOptions(): { label: string; value: string }[] {
-    return this.groups.map(group => ({ label: `${'\u2003'.repeat(this.levelOf(group))}${group.label}`, value: group.code }));
+    if (this.parentOptionsCache?.source !== this.groups) {
+      this.parentOptionsCache = {
+        source: this.groups,
+        options: this.groups.map(group => ({ label: `${'\u2003'.repeat(this.levelOf(group))}${group.label}`, value: group.code }))
+      };
+    }
+    return this.parentOptionsCache.options;
   }
 
   openGroupDialog(): void {
