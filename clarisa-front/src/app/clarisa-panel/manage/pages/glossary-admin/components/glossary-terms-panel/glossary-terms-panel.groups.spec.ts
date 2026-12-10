@@ -13,7 +13,7 @@ const group = (code: string, fields: GlossaryEffectiveField[], extra: Partial<Gl
   code,
   label: code === 'glossary' ? 'prms-glossary' : code,
   parent_code: null,
-  depth: 0,
+  depth: 1,
   term_count: 0,
   is_default: code === 'glossary',
   fields,
@@ -29,7 +29,7 @@ describe('GlossaryTermsPanelComponent — groups and dynamic fields', () => {
   const reviewDate = field('review_date', 'date', { label: 'Review date', required: true });
   const groups = [
     group('glossary', [portfoliosField, field('owner', 'text', { label: 'Owner' })]),
-    group('clean', [], { id: 2, depth: 1, parent_code: 'glossary' }),
+    group('clean', [], { id: 2, depth: 2, parent_code: 'glossary' }),
     group('methods', [reviewDate], { id: 3 })
   ];
 
@@ -170,7 +170,10 @@ describe('GlossaryTermsPanelComponent — groups and dynamic fields', () => {
     select('clean');
     expect(component.dynamicFields).toEqual([]);
 
-    component.onFieldsChanged([field('note', 'text', { label: 'Note' })]);
+    const note = field('note', 'text', { label: 'Note' });
+    // The groups reload that follows answers what the back now holds.
+    groupsApi['getGroups'].mockReturnValue(of(groups.map(g => (g.code === 'clean' ? { ...g, fields: [note] } : g))));
+    component.onFieldsChanged([note]);
 
     expect(component.dynamicFields.map(f => f.code)).toEqual(['note']);
   });
@@ -193,5 +196,67 @@ describe('GlossaryTermsPanelComponent — groups and dynamic fields', () => {
 
     expect(row.group_id).toBe(row.id);
     expect(component.concepts).toHaveLength(1);
+  });
+
+  // Fable review 2026-12-10, findings 1, 3 and 5.
+  describe('review fixes', () => {
+    const defaultRow = (): any => ({
+      id: 5,
+      group_id: null,
+      term: 'Impact',
+      definition: 'Change',
+      source: null,
+      source_url: null,
+      reference_date: null,
+      alternative_labels: [],
+      is_active: true,
+      show_in_dashboard: false,
+      application_name: null,
+      portfolios: [],
+      last_modified_at: null
+    });
+
+    it('editing a prms-glossary term keeps its dynamic values: loaded, and untouched ones not sent', () => {
+      api['getGlossaryTerms'].mockReturnValue(of([defaultRow()]));
+      groupsApi['getTerms'].mockImplementation((code: string) =>
+        of(code === 'glossary' ? [{ ...stored(5), group_code: 'glossary', extra: { owner: 'Ana' } }] : [stored(1)])
+      );
+      component.loadTerms();
+      component.openEdit(component.terms[0]);
+      expect(component.extraGroup.get('owner')!.value).toBe('Ana');
+
+      component.form.patchValue({ definition: 'A typo fixed' });
+      component.submit();
+
+      expect(api['updateGlossaryTerm']).toHaveBeenCalled();
+      expect(groupsApi['setExtra']).not.toHaveBeenCalled();
+    });
+
+    it('when the dynamic values cannot be read, the dialog keeps them read-only and never sends them', () => {
+      api['getGlossaryTerms'].mockReturnValue(of([defaultRow()]));
+      groupsApi['getTerms'].mockImplementation(() => new Observable<never>(subscriber => subscriber.error({ status: 500 })));
+      component.loadTerms();
+      expect(component.terms).toHaveLength(1);
+      component.openEdit(component.terms[0]);
+      expect(component.extraGroup.disabled).toBe(true);
+
+      component.form.patchValue({ definition: 'A typo fixed' });
+      component.submit();
+
+      expect(api['updateGlossaryTerm']).toHaveBeenCalled();
+      expect(groupsApi['setExtra']).not.toHaveBeenCalled();
+    });
+
+    it('reloads every group after a field change, so subgroups get the inherited field', () => {
+      const before = groupsApi['getGroups'].mock.calls.length;
+      component.onFieldsChanged([portfoliosField]);
+      expect(groupsApi['getGroups'].mock.calls.length).toBe(before + 1);
+    });
+
+    it('indents by level: the back counts depth from 1', () => {
+      expect(component.levelOf(groups[0])).toBe(0);
+      expect(component.levelOf(groups[1])).toBe(1);
+      expect(component.parentOptions[0].label).toBe('prms-glossary');
+    });
   });
 });

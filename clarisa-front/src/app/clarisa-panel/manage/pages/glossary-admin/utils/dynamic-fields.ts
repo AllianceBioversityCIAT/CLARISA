@@ -80,39 +80,57 @@ export function buildExtraGroup(
       validators.push(field.type === 'multi_text' ? requiredLines : Validators.required);
     }
     if (field.type === 'url') {
-      validators.push(Validators.maxLength(2048));
+      // Same rule as the back (`custom-fields.ts`): http(s) only, at most 1000
+      // characters. Caught here, the term is never saved without its values.
+      validators.push(Validators.pattern(/^https?:\/\//i), Validators.maxLength(1000));
     }
     controls[field.code] = formBuilder.control(initialValue(field, stored?.[field.code]), validators) as FormControl;
   }
   return formBuilder.group(controls);
 }
 
+/** The value as it is sent for one field: lines to a list, empty to `null` / `[]`, numbers as numbers. */
+function outgoing(field: GlossaryEffectiveField, raw: unknown): GlossaryExtraValue {
+  switch (field.type) {
+    case 'multi_text':
+      return parseLines(raw as string);
+    case 'multi_list':
+      return Array.isArray(raw) ? (raw as string[]) : [];
+    case 'number':
+      return raw === null || raw === undefined || raw === '' ? null : Number(raw);
+    case 'list':
+      return raw ? String(raw) : null;
+    default: {
+      const text = typeof raw === 'string' ? raw.trim() : '';
+      return text.length ? text : null;
+    }
+  }
+}
+
 /**
  * The values to send. An emptied single value goes as `null` and an emptied
  * multi value as `[]`, so clearing a field on edit actually clears it.
+ *
+ * With `stored` (editing), only the fields whose value changed against what
+ * was loaded are sent: the back clears every key it receives empty, so an
+ * untouched field must never travel (Fable review 2026-12-10: editing a
+ * prms-glossary term wiped its dynamic values).
  */
-export function extraPayload(fields: GlossaryEffectiveField[], value: Record<string, unknown>): Record<string, GlossaryExtraValue> {
+export function extraPayload(
+  fields: GlossaryEffectiveField[],
+  value: Record<string, unknown>,
+  stored?: Record<string, GlossaryExtraValue> | null
+): Record<string, GlossaryExtraValue> {
   const payload: Record<string, GlossaryExtraValue> = {};
   for (const field of dynamicFieldsOf(fields)) {
-    const raw = value?.[field.code];
-    switch (field.type) {
-      case 'multi_text':
-        payload[field.code] = parseLines(raw as string);
-        break;
-      case 'multi_list':
-        payload[field.code] = Array.isArray(raw) ? (raw as string[]) : [];
-        break;
-      case 'number':
-        payload[field.code] = raw === null || raw === undefined || raw === '' ? null : Number(raw);
-        break;
-      case 'list':
-        payload[field.code] = raw ? String(raw) : null;
-        break;
-      default: {
-        const text = typeof raw === 'string' ? raw.trim() : '';
-        payload[field.code] = text.length ? text : null;
+    const next = outgoing(field, value?.[field.code]);
+    if (stored !== undefined) {
+      const before = outgoing(field, initialValue(field, stored?.[field.code]));
+      if (JSON.stringify(before) === JSON.stringify(next)) {
+        continue;
       }
     }
+    payload[field.code] = next;
   }
   return payload;
 }

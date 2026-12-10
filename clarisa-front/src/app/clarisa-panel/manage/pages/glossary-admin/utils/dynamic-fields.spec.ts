@@ -69,4 +69,28 @@ describe('dynamic fields helpers', () => {
     expect(slugifyFieldCode('  Año de revisión ')).toBe('ano_de_revision');
     expect(parseLines('a\r\n b \n\n')).toEqual(['a', 'b']);
   });
+
+  // Fable review 2026-12-10, findings 1 and 7.
+  it('a URL field takes only http(s) links of at most 1000 characters (the back limit)', () => {
+    const fb = new FormBuilder();
+    const group = buildExtraGroup(fb, [field('site', 'url')], {});
+    const control = group.get('site')!;
+    control.setValue('ftp://example.org');
+    expect(control.valid).toBe(false);
+    control.setValue('https://example.org/' + 'a'.repeat(990));
+    expect(control.valid).toBe(false);
+    control.setValue('https://example.org/page');
+    expect(control.valid).toBe(true);
+  });
+
+  it('on edit sends only the fields whose value changed, so an untouched value is never cleared', () => {
+    const fields = [field('owner', 'text'), field('tags', 'multi_text'), field('size', 'number')];
+    const stored = { owner: 'Ana', tags: ['a', 'b'], size: 3 };
+    const fb = new FormBuilder();
+    const group = buildExtraGroup(fb, fields, stored);
+    group.patchValue({ size: 4 });
+    expect(extraPayload(fields, group.value, stored)).toEqual({ size: 4 });
+    // Nothing loaded for a field: a cleared control is not a change either.
+    expect(extraPayload(fields, buildExtraGroup(fb, fields, {}).value, {})).toEqual({});
+  });
 });

@@ -27,9 +27,9 @@
       (onChange)="onGroupChange()"
       (onShow)="onDropdownShow($event)">
       <ng-template let-group pTemplate="item">
-        <span class="group-option" [style.padding-left.rem]="group.depth * 1.1">
-          <i class="pi pi-folder group-option__icon" *ngIf="group.depth === 0"></i>
-          <i class="pi pi-angle-right group-option__icon" *ngIf="group.depth > 0"></i>
+        <span class="group-option" [style.padding-left.rem]="levelOf(group) * 1.1">
+          <i class="pi pi-folder group-option__icon" *ngIf="levelOf(group) === 0"></i>
+          <i class="pi pi-angle-right group-option__icon" *ngIf="levelOf(group) > 0"></i>
           {{ group.label }}
           <span class="group-option__count">{{ group.term_count }}</span>
         </span>
@@ -53,7 +53,13 @@
       [disabled]="!currentGroup"
       pTooltip="See and change the fields of this group"
       (click)="openFieldsDialog()"></button>
-    <button pButton type="button" label="New group" icon="pi pi-folder-plus" class="p-button-outlined p-button-sm" (click)="openGroupDialog()"></button>
+    <button
+      pButton
+      type="button"
+      label="New group"
+      icon="pi pi-folder-plus"
+      class="p-button-outlined p-button-sm"
+      (click)="openGroupDialog()"></button>
   </span>
 </section>
 
@@ -96,10 +102,19 @@
 
   <button pButton type="button" label="Clear" icon="pi pi-filter-slash" class="p-button-text p-button-sm" (click)="clearFilters()"></button>
 
-  <span class="glossary-filters__count admin-table-toolbar__count">{{ filteredTerms.length }} of {{ concepts.length }} terms · {{ terms.length }} records</span>
+  <span class="glossary-filters__count admin-table-toolbar__count"
+    >{{ filteredTerms.length }} of {{ concepts.length }} terms · {{ terms.length }} records</span
+  >
 
   <span class="glossary-filters__actions">
-    <button pButton type="button" icon="pi pi-refresh" class="p-button-text p-button-icon-only" pTooltip="Reload" aria-label="Reload" (click)="loadTerms()"></button>
+    <button
+      pButton
+      type="button"
+      icon="pi pi-refresh"
+      class="p-button-text p-button-icon-only"
+      pTooltip="Reload"
+      aria-label="Reload"
+      (click)="loadTerms()"></button>
     <button pButton type="button" label="New term" icon="pi pi-plus" (click)="openCreate()"></button>
   </span>
 </div>
@@ -135,7 +150,9 @@
         <th scope="col" pSortableColumn="current.definition">Definition <p-sortIcon field="current.definition"></p-sortIcon></th>
         <th scope="col" pSortableColumn="current.source" style="width: 160px">Source <p-sortIcon field="current.source"></p-sortIcon></th>
         <!-- Ordered by the newest portfolio of the concept, not by the chip text -->
-        <th *ngIf="showPortfolios" scope="col" pSortableColumn="portfolioYear" style="width: 150px">Portfolios <p-sortIcon field="portfolioYear"></p-sortIcon></th>
+        <th *ngIf="showPortfolios" scope="col" pSortableColumn="portfolioYear" style="width: 150px">
+          Portfolios <p-sortIcon field="portfolioYear"></p-sortIcon>
+        </th>
         <th scope="col" pSortableColumn="current.is_active" style="width: 132px">
           Status <i class="pi pi-info-circle th-help" [pTooltip]="statusHelp" tooltipPosition="top" aria-label="What Active and Inactive mean"></i>
           <p-sortIcon field="current.is_active"></p-sortIcon>
@@ -381,6 +398,9 @@
     </div>
 
     <app-glossary-dynamic-fields [group]="extraGroup" [fields]="dynamicFields"></app-glossary-dynamic-fields>
+    <small class="field-hint" *ngIf="extraLocked && dynamicFields.length">
+      The custom fields of this term could not be loaded, so they are read-only and are kept as they are. Reload the page to edit them.
+    </small>
 
     <div class="field" *ngIf="isDefaultGroup">
       <div class="field--inline">
