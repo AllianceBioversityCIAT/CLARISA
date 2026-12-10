@@ -67,12 +67,18 @@
 /* «Try»: the value it needs, and what the address answered, under the row. */
 .cl-try {
   display: grid;
+  /* minmax(0, …) and min-width: 0: at 200 % zoom on a phone the field and the answer must shrink, not push the box out. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   margin-top: 12px;
   padding: 12px 14px;
   border: 1px solid var(--cl-line);
   border-radius: var(--cl-radius-control);
   background: var(--cl-surface-2);
+}
+
+.cl-try > * {
+  min-width: 0;
 }
 
 .cl-try__form {
@@ -88,7 +94,7 @@
 }
 
 .cl-try__input {
-  flex: 1 1 200px;
+  flex: 1 1 140px;
   min-width: 0;
 }
 
