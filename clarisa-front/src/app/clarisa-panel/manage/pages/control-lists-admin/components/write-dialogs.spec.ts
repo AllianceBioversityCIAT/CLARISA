@@ -1418,3 +1418,62 @@ describe('record: values that cannot be sent as typed', () => {
     expect(dialog.canSubmit).toBe(false);
   });
 });
+
+describe('deleting a list takes its options lists along (2026-12-10)', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  async function deleteWith(result: unknown): Promise<{ dialog: any; add: jest.SpyInstance }> {
+    api.deleteImpact.mockReturnValue(of({ rows: 0, dependents: [], message: 'The list is deleted.' }));
+    api.deleteList.mockReturnValue(of(result));
+    const dialog = await open(DeleteListDialogComponent, { list });
+    const add = jest.spyOn(TestBed.inject(MessageService), 'add');
+    dialog.submit();
+    return { dialog, add };
+  }
+
+  it('names in the toast the options list that went with it', async () => {
+    const { add } = await deleteWith({ deleted: true, also: [{ id: 8, code: 'crop_kinds', name: 'Crop kinds' }], left: [] });
+    expect(add).toHaveBeenCalledWith({
+      severity: 'success',
+      summary: 'List deleted',
+      detail: '"Crops", its table and its options list "Crop kinds" were removed.'
+    });
+  });
+
+  it('names several the way a person reads them', async () => {
+    const { add } = await deleteWith({
+      deleted: true,
+      also: [
+        { id: 8, code: 'crop_kinds', name: 'Crop kinds' },
+        { id: 9, code: 'seasons', name: 'Seasons' }
+      ],
+      left: []
+    });
+    expect(add).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: '"Crops", its table and its options lists "Crop kinds" and "Seasons" were removed.' })
+    );
+  });
+
+  it('says the list went and warns about an options list that stayed, without an error in the dialog', async () => {
+    const { dialog, add } = await deleteWith({
+      deleted: true,
+      also: [],
+      left: [{ name: 'Crop kinds', reason: 'Someone else is changing control lists right now.' }]
+    });
+    expect(add).toHaveBeenCalledWith(expect.objectContaining({ severity: 'success', detail: '"Crops" and its table were removed.' }));
+    expect(add).toHaveBeenCalledWith({
+      severity: 'warn',
+      summary: 'Options list not deleted',
+      detail: '"Crop kinds" could not be deleted with it: Someone else is changing control lists right now. Delete it on its own.',
+      life: 10000
+    });
+    expect(dialog.error).toBeNull();
+    expect(dialog.visible).toBe(false);
+  });
+
+  it('keeps the old message when the answer brings nothing else (a back from before)', async () => {
+    const { add } = await deleteWith({ deleted: true });
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(add).toHaveBeenCalledWith(expect.objectContaining({ detail: '"Crops" and its table were removed.' }));
+  });
+});

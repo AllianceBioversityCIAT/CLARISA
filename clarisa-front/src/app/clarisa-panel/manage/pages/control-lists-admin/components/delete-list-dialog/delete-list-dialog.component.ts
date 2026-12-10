@@ -2,7 +2,7 @@ import { Component, Input } from '@angular/core';
 import { MessageService } from 'primeng/api';
 import { Subscription } from 'rxjs';
 import { ControlListsApiService } from '../../services/control-lists-api.service';
-import { ListDeleteImpact, ListDetail } from '../../models/control-lists.models';
+import { ListDeleteImpact, ListDeleteResult, ListDetail } from '../../models/control-lists.models';
 import { readApiError } from '../../utils/api-error';
 import { WriteDialogBase } from '../write-dialog.base';
 
@@ -10,7 +10,7 @@ import { WriteDialogBase } from '../write-dialog.base';
   selector: 'app-cl-delete-list-dialog',
   templateUrl: './delete-list-dialog.component.html'
 })
-export class DeleteListDialogComponent extends WriteDialogBase<unknown> {
+export class DeleteListDialogComponent extends WriteDialogBase<ListDeleteResult> {
   @Input() list: ListDetail | null = null;
 
   impact: ListDeleteImpact | null = null;
@@ -72,7 +72,32 @@ export class DeleteListDialogComponent extends WriteDialogBase<unknown> {
     const { id, name } = this.list;
     this.write(
       () => this.api.deleteList(id, this.requestIdFor({ deleteList: id })),
-      () => this.success('List deleted', `"${name}" and its table were removed.`)
+      result => this.announce(name, result)
     );
   }
+
+  /** The list went: say so, with the options lists that went along, and warn about any that stayed. */
+  private announce(name: string, result: ListDeleteResult | null | undefined): void {
+    const also = result?.also ?? [];
+    const names = and(also.map(l => `"${l.name}"`));
+    this.success(
+      'List deleted',
+      also.length
+        ? `"${name}", its table and its options ${also.length === 1 ? 'list' : 'lists'} ${names} were removed.`
+        : `"${name}" and its table were removed.`
+    );
+    for (const l of result?.left ?? []) {
+      this.toast.add({
+        severity: 'warn',
+        summary: 'Options list not deleted',
+        detail: `"${l.name}" could not be deleted with it: ${l.reason} Delete it on its own.`,
+        life: 10000
+      });
+    }
+  }
+}
+
+/** "A", "A and B", "A, B and C". */
+function and(items: string[]): string {
+  return items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }

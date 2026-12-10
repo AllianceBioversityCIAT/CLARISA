@@ -10,6 +10,7 @@ import {
   FieldRulesBody,
   FieldTypeOption,
   ListDeleteImpact,
+  ListDeleteResult,
   ListDetail,
   ListDetailsBody,
   ListRecord,
@@ -84,7 +85,7 @@ export class ControlListsApiService {
     return this.t(this.http.post<ListRow & { sql?: string }>(`${this.admin}schema/lists/${id}/publish`, { request_id: requestId }));
   }
 
-  deleteList(id: number, requestId: string): Observable<{ deleted: boolean }> {
+  deleteList(id: number, requestId: string): Observable<ListDeleteResult> {
     return this.t(
       this.http.delete<{ deleted: boolean }>(`${this.admin}schema/lists/${id}`, { params: new HttpParams().set('request_id', requestId) })
     );
