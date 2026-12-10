@@ -24,6 +24,16 @@ export class GlossaryDynamicFieldsComponent {
   /** What is rendered: computed once per input change, not on each change-detection pass. */
   drawn: GlossaryEffectiveField[] = [];
 
+  /**
+   * A field is drawn only once the form holds its control. The fields and the controls come from two inputs;
+   * when the group changes they can briefly disagree, and `formControlName` on a missing control throws and
+   * leaves the input unbound (seen in clarisatest 2026-12-10). `get`, not `contains`: a disabled (read-only)
+   * control must still be shown.
+   */
+  hasControl(code: string): boolean {
+    return !!this.group?.get(code);
+  }
+
   isInvalid(code: string): boolean {
     const control = this.group?.get(code);
     return !!control && control.invalid && (control.dirty || control.touched);
