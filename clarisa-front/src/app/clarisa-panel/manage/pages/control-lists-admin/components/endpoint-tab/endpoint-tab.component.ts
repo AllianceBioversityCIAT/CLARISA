@@ -12,6 +12,12 @@ export interface Variant {
   title: string;
   note: string;
   url: string;
+  /** What is added to the address to try it; `{x}` stands for the value written. */
+  suffix: string;
+  /** The value it needs before it can run: the id of a record or the value of a field. */
+  needs: 'id' | 'value' | null;
+  /** The field that value belongs to (`id` for one record). */
+  field: string;
 }
 
 export interface EndpointRow {
@@ -23,6 +29,20 @@ export interface EndpointRow {
 }
 
 const EXAMPLE_RECORDS = 3;
+
+/** An answer as the screen shows it: arrays cut to the first records, with a line saying how many there are. */
+function shown(body: unknown, empty: string): { json: string; note: string | null } {
+  if (!Array.isArray(body)) return { json: JSON.stringify(body, null, 2), note: null };
+  return {
+    json: JSON.stringify(body.slice(0, EXAMPLE_RECORDS), null, 2),
+    note:
+      body.length === 0
+        ? empty
+        : body.length > EXAMPLE_RECORDS
+          ? `Showing the first ${EXAMPLE_RECORDS} of ${body.length} records.`
+          : `${body.length} ${body.length === 1 ? 'record' : 'records'}.`
+  };
+}
 
 @Component({
   selector: 'app-cl-endpoint-tab',
@@ -40,6 +60,18 @@ export class EndpointTabComponent implements OnChanges, OnDestroy {
   exampleNote: string | null = null;
   exampleError: string | null = null;
 
+  /** The variant being tried right there (one at a time), what was written for it and what it answered. */
+  tryKey: string | null = null;
+  tryInput = '';
+  tryLoading = false;
+  tryStatus: number | null = null;
+  tryJson: string | null = null;
+  tryNote: string | null = null;
+  tryError: string | null = null;
+
+  /** The first record of the example: it fills the value of a variant so it can be tried at once. */
+  private sample: Record<string, unknown> | null = null;
+  private trySub?: Subscription;
   private exampleSub?: Subscription;
   private copiedTimer?: ReturnType<typeof setTimeout>;
 
@@ -62,15 +94,26 @@ export class EndpointTabComponent implements OnChanges, OnDestroy {
     const filterable = filterableFields(published);
     const base = this.address;
     const variants: Variant[] = [
-      { key: 'one', title: 'One record', note: 'Active or not, by its id.', url: `${base}/get/{id}` },
-      { key: 'all', title: 'Including inactive records', note: 'Also accepts ?show=inactive for only the inactive ones.', url: `${base}?show=all` }
+      { key: 'one', title: 'One record', note: 'Active or not, by its id.', url: `${base}/get/{id}`, suffix: '/get/{x}', needs: 'id', field: 'id' },
+      {
+        key: 'all',
+        title: 'Including inactive records',
+        note: 'Also accepts ?show=inactive for only the inactive ones.',
+        url: `${base}?show=all`,
+        suffix: '?show=all',
+        needs: null,
+        field: ''
+      }
     ];
     for (const f of filterable) {
       variants.push({
         key: `f-${f.code}`,
         title: `Filter by ${f.label}`,
         note: 'Only filterable fields can filter.',
-        url: `${base}?${f.code}=<value>`
+        url: `${base}?${f.code}=<value>`,
+        suffix: `?${f.code}={x}`,
+        needs: 'value',
+        field: f.code
       });
     }
     for (const f of published.filter(x => x.type === 'relation')) {
@@ -78,7 +121,10 @@ export class EndpointTabComponent implements OnChanges, OnDestroy {
         key: `e-${f.code}`,
         title: `Include the full record of ${f.relation_name || f.code}`,
         note: `Replaces the id in ${f.code} with the whole record of the option it points to.`,
-        url: `${base}?expand=${f.code}`
+        url: `${base}?expand=${f.code}`,
+        suffix: `?expand=${f.code}`,
+        needs: null,
+        field: ''
       });
     }
     this.variants = variants;
@@ -103,11 +149,13 @@ export class EndpointTabComponent implements OnChanges, OnDestroy {
     const prev = changes['detail'].previousValue as ListDetail | undefined;
     this.build();
     if (prev && prev.code === this.detail.code && prev.status === this.detail.status) return;
+    this.closeTry();
     this.refresh();
   }
 
   ngOnDestroy(): void {
     this.exampleSub?.unsubscribe();
+    this.trySub?.unsubscribe();
     if (this.copiedTimer) clearTimeout(this.copiedTimer);
   }
 
@@ -117,6 +165,7 @@ export class EndpointTabComponent implements OnChanges, OnDestroy {
     this.exampleJson = null;
     this.exampleNote = null;
     this.exampleError = null;
+    this.sample = null;
     if (!this.published) {
       this.exampleLoading = false;
       return;
@@ -127,17 +176,10 @@ export class EndpointTabComponent implements OnChanges, OnDestroy {
         this.exampleLoading = false;
         this.exampleStatus = res.status;
         const body = res.body;
-        if (Array.isArray(body)) {
-          this.exampleJson = JSON.stringify(body.slice(0, EXAMPLE_RECORDS), null, 2);
-          this.exampleNote =
-            body.length === 0
-              ? 'The list has no active records yet.'
-              : body.length > EXAMPLE_RECORDS
-                ? `Showing the first ${EXAMPLE_RECORDS} of ${body.length} records.`
-                : `${body.length} ${body.length === 1 ? 'record' : 'records'}.`;
-        } else {
-          this.exampleJson = JSON.stringify(body, null, 2);
-        }
+        const view = shown(body, 'The list has no active records yet.');
+        this.exampleJson = view.json;
+        this.exampleNote = view.note;
+        this.sample = Array.isArray(body) && body[0] && typeof body[0] === 'object' ? (body[0] as Record<string, unknown>) : null;
       },
       error: err => {
         this.exampleLoading = false;
@@ -150,6 +192,70 @@ export class EndpointTabComponent implements OnChanges, OnDestroy {
               : 'The public address could not be reached.';
       }
     });
+  }
+
+  /** «Try»: opens the variant under its row. One without a value runs at once; one with a value starts from the first record's. */
+  openTry(v: Variant): void {
+    this.trySub?.unsubscribe();
+    this.tryKey = v.key;
+    this.tryInput = v.needs ? this.sampleValue(v.field) : '';
+    this.clearTry();
+    if (!v.needs) this.runTry(v);
+  }
+
+  runTry(v: Variant): void {
+    this.trySub?.unsubscribe();
+    this.clearTry();
+    const value = this.tryInput.trim();
+    if (v.needs && !value) {
+      this.tryError = v.needs === 'id' ? 'Write the id to try.' : `Write a value of ${v.field} to try.`;
+      return;
+    }
+    this.tryLoading = true;
+    this.trySub = this.api.publicRead(this.detail.code, v.suffix.replace('{x}', encodeURIComponent(value))).subscribe({
+      next: res => {
+        this.tryLoading = false;
+        this.tryStatus = res.status;
+        const view = shown(res.body, 'No active record matches.');
+        this.tryJson = view.json;
+        this.tryNote = view.note;
+      },
+      error: err => {
+        this.tryLoading = false;
+        this.tryStatus = typeof err?.status === 'number' && err.status > 0 ? err.status : null;
+        if (this.tryStatus === null) {
+          this.tryError =
+            readApiError(err).message === TIMEOUT_ERROR
+              ? 'The public address is taking too long to answer.'
+              : 'The public address could not be reached.';
+          return;
+        }
+        this.tryError = `The address answered ${this.tryStatus}.`;
+        // The body says why (a value that is not a number, a field that cannot filter…): it is shown as it came.
+        if (err.error !== undefined && err.error !== null) this.tryJson = JSON.stringify(err.error, null, 2);
+      }
+    });
+  }
+
+  closeTry(): void {
+    this.trySub?.unsubscribe();
+    this.tryKey = null;
+    this.tryInput = '';
+    this.clearTry();
+  }
+
+  private clearTry(): void {
+    this.tryLoading = false;
+    this.tryStatus = null;
+    this.tryJson = null;
+    this.tryNote = null;
+    this.tryError = null;
+  }
+
+  /** The first record's value of a field, as text; an expanded record (object) or nothing gives ''. */
+  private sampleValue(field: string): string {
+    const value = this.sample?.[field];
+    return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : '';
   }
 
   copy(text: string, key: string): void {

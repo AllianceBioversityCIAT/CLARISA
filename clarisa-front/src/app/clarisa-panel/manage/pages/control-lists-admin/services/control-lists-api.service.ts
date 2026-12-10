@@ -139,9 +139,9 @@ export class ControlListsApiService {
 
   // ---- public address (no token needed) ----
 
-  /** The live answer of the public address, with its status. */
-  publicRead(code: string): Observable<PublicResponse> {
-    return this.t(this.http.get<unknown>(this.publicUrl(encodeURIComponent(code)), { observe: 'response' })).pipe(
+  /** The live answer of the public address, or of one of its variants (`suffix`: `/get/7`, `?show=all`…), with its status. */
+  publicRead(code: string, suffix = ''): Observable<PublicResponse> {
+    return this.t(this.http.get<unknown>(this.publicUrl(encodeURIComponent(code)) + suffix, { observe: 'response' })).pipe(
       map(res => ({ status: res.status, body: res.body }))
     );
   }
