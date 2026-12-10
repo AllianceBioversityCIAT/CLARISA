@@ -2,6 +2,7 @@ import { ActionAreaModule } from './action-area/action-area.module';
 import { RoleModule } from './role/role.module';
 import { UserModule } from './user/user.module';
 import { GlossaryModule } from './glossary/glossary.module';
+import { GlossaryGroupsModule } from './glossary/glossary-groups.module';
 import { SettingsModule } from './settings/settings.module';
 import { GlossaryV2Module } from './glossary/glossary-v2.module';
 import { GlobalConceptsModule } from './global-concepts/global-concepts.module';
@@ -106,6 +107,9 @@ export const apiRoutes = [
   {
     path: 'glossary',
     module: GlossaryModule,
+    // Groups of the glossary and their custom fields (2026-12-10):
+    // `api/glossary/admin/groups…`, own module so GlossaryModule stays as is.
+    children: [{ path: 'admin', module: GlossaryGroupsModule }],
   },
   {
     // Parameters an administrator changes from the panel (editing lock).

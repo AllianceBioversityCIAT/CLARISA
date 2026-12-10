@@ -254,10 +254,11 @@ export class GlossaryStore implements GlossaryStorage {
   private async conceptRow(
     manager: EntityManager,
     termId: number,
+    collection: string = GLOSSARY_COLLECTION_CODE,
   ): Promise<ConceptRow | undefined> {
     const rows: ConceptRow[] = await manager.query(this.conceptSql(true), [
       DEFAULT_SCHEME_CODE,
-      GLOSSARY_COLLECTION_CODE,
+      collection,
       termId,
     ]);
     return rows?.[0];
@@ -266,8 +267,9 @@ export class GlossaryStore implements GlossaryStorage {
   private async load(
     manager: EntityManager,
     termId?: number,
+    collection: string = GLOSSARY_COLLECTION_CODE,
   ): Promise<Glossary[]> {
-    const params: unknown[] = [DEFAULT_SCHEME_CODE, GLOSSARY_COLLECTION_CODE];
+    const params: unknown[] = [DEFAULT_SCHEME_CODE, collection];
     if (termId !== undefined) params.push(termId);
     const rows: ConceptRow[] =
       (await manager.query(this.conceptSql(termId !== undefined), params)) ??
@@ -419,6 +421,146 @@ export class GlossaryStore implements GlossaryStorage {
     }
   }
 
+  // ------------------------------------------------- glossary groups (2026-12-10)
+  //
+  // The same reads and writes on an explicit group (a collection flagged
+  // `glossary_group`). The methods above stay on `glossary`, which is what
+  // `GET api/glossary` and the existing panel routes serve; the groups panel
+  // names the collection on every call, so a term is never read or written
+  // outside its own group.
+
+  /** The terms of one group, as `all()` returns those of `glossary`. */
+  async allIn(
+    collection: string,
+    manager?: EntityManager,
+  ): Promise<Glossary[]> {
+    return this.load(this.m(manager), undefined, collection);
+  }
+
+  /** One term of a group, or null when it is not a member of that group. */
+  async byIdIn(
+    collection: string,
+    id: number,
+    manager?: EntityManager,
+  ): Promise<Glossary | null> {
+    if (!Number.isInteger(Number(id))) return null;
+    const [row] = await this.load(this.m(manager), Number(id), collection);
+    return row ?? null;
+  }
+
+  /** Creates (new terms join `collection`) or updates a term of that group. */
+  async saveIn(
+    collection: string,
+    value: Glossary,
+    manager?: EntityManager,
+    actor: GlossaryActor = {},
+  ): Promise<void> {
+    await this.saveOne(this.m(manager), value, actor, collection);
+  }
+
+  /** The custom-field part of `extra` (everything but `_glossary`). */
+  async extraIn(
+    collection: string,
+    id: number,
+    manager?: EntityManager,
+  ): Promise<Record<string, unknown> | null> {
+    const row = await this.conceptRow(this.m(manager), Number(id), collection);
+    if (!row) return null;
+    const extra = parseExtra(row.extra);
+    delete extra[GLOSSARY_EXTRA_KEY];
+    return extra;
+  }
+
+  /** `extra` by term id for many terms of a group, without `_glossary`. */
+  async extrasIn(
+    collection: string,
+    manager?: EntityManager,
+  ): Promise<Map<number, Record<string, unknown>>> {
+    const rows: ConceptRow[] =
+      (await this.m(manager).query(this.conceptSql(false), [
+        DEFAULT_SCHEME_CODE,
+        collection,
+      ])) ?? [];
+    return new Map(
+      rows.map((r) => {
+        const extra = parseExtra(r.extra);
+        delete extra[GLOSSARY_EXTRA_KEY];
+        return [Number(r.term_id), extra];
+      }),
+    );
+  }
+
+  /**
+   * Replaces the custom-field values of a term with `next` (already
+   * validated by the caller with `mergeExtra`). `_glossary` is kept as is,
+   * apart from its audit fields; nothing is written when nothing changed.
+   */
+  async setExtraIn(
+    collection: string,
+    id: number,
+    next: Record<string, unknown>,
+    manager?: EntityManager,
+    actor: GlossaryActor = {},
+  ): Promise<void> {
+    const m = this.m(manager);
+    const row = await this.conceptRow(m, Number(id), collection);
+    if (!row)
+      throw new BadRequestException(`Glossary term ${id} was not found`);
+    const extra = parseExtra(row.extra);
+    const meta = (extra[GLOSSARY_EXTRA_KEY] ?? {}) as GlossaryMeta;
+    const before = { ...extra };
+    delete before[GLOSSARY_EXTRA_KEY];
+    const after = { ...next };
+    delete after[GLOSSARY_EXTRA_KEY];
+    const changes: Record<string, { from: unknown; to: unknown }> = {};
+    for (const key of new Set([
+      ...Object.keys(before),
+      ...Object.keys(after),
+    ])) {
+      if (
+        JSON.stringify(before[key] ?? null) !==
+        JSON.stringify(after[key] ?? null)
+      )
+        changes[key] = { from: before[key] ?? null, to: after[key] ?? null };
+    }
+    if (!Object.keys(changes).length) return;
+    const stored: Record<string, unknown> = {
+      ...after,
+      [GLOSSARY_EXTRA_KEY]: {
+        ...meta,
+        updated_at: new Date().toISOString(),
+        updated_by: actor.userId ?? meta.updated_by ?? null,
+      },
+    };
+    await m.query(
+      `UPDATE gc_concepts SET extra = ?, date_modified = ?, updated_by_email = ? WHERE id = ?`,
+      [
+        JSON.stringify(stored),
+        new Date().toISOString().slice(0, 10),
+        actor.email ?? null,
+        Number(row.id),
+      ],
+    );
+    await this.log(m, Number(row.id), 'update', actor.email ?? null, changes);
+  }
+
+  /** Portfolios of a term of a group (same order rule as `portfolioIds`). */
+  async setPortfoliosIn(
+    collection: string,
+    id: number,
+    portfolioIds: number[],
+    manager?: EntityManager,
+    actor: GlossaryActor = {},
+  ): Promise<void> {
+    await this.writePortfolios(
+      this.m(manager),
+      Number(id),
+      portfolioIds,
+      actor,
+      collection,
+    );
+  }
+
   private metaOf(g: Glossary, now: string): GlossaryMeta {
     const a = g.auditableFields ?? ({} as Glossary['auditableFields']);
     const raw = parseLabels(g.alternative_labels);
@@ -456,14 +598,18 @@ export class GlossaryStore implements GlossaryStorage {
     return rows[0];
   }
 
-  private async collectionId(manager: EntityManager, schemeId: number) {
+  private async collectionId(
+    manager: EntityManager,
+    schemeId: number,
+    collection: string = GLOSSARY_COLLECTION_CODE,
+  ) {
     const rows: { id: number | string }[] = await manager.query(
       `SELECT id FROM gc_collections WHERE scheme_id = ? AND code = ? LIMIT 1`,
-      [schemeId, GLOSSARY_COLLECTION_CODE],
+      [schemeId, collection],
     );
     if (!rows?.length)
       throw new Error(
-        `The collection ${GLOSSARY_COLLECTION_CODE} of ${DEFAULT_SCHEME_CODE} does not exist`,
+        `The collection ${collection} of ${DEFAULT_SCHEME_CODE} does not exist`,
       );
     return Number(rows[0].id);
   }
@@ -472,9 +618,10 @@ export class GlossaryStore implements GlossaryStorage {
   private async conceptIdOf(
     manager: EntityManager,
     termId: number | null,
+    collection: string = GLOSSARY_COLLECTION_CODE,
   ): Promise<number | null> {
     if (termId === null || termId === undefined) return null;
-    const row = await this.conceptRow(manager, Number(termId));
+    const row = await this.conceptRow(manager, Number(termId), collection);
     return row ? Number(row.id) : null;
   }
 
@@ -489,6 +636,7 @@ export class GlossaryStore implements GlossaryStorage {
     manager: EntityManager,
     g: Glossary,
     actor: GlossaryActor,
+    collection: string = GLOSSARY_COLLECTION_CODE,
   ): Promise<void> {
     this.assertTitle(g.title);
     const now = new Date().toISOString();
@@ -498,13 +646,17 @@ export class GlossaryStore implements GlossaryStorage {
         ? true
         : !!g.auditableFields.is_active;
     const status = conceptStatusOf(g.editorial_status, isActive);
-    const replacedBy = await this.conceptIdOf(manager, g.replaced_by_id);
+    const replacedBy = await this.conceptIdOf(
+      manager,
+      g.replaced_by_id,
+      collection,
+    );
     const labels = distinctLabels(parseLabels(g.alternative_labels));
     const email = actor.email ?? null;
     const existing =
       g.id === undefined || g.id === null
         ? undefined
-        : await this.conceptRow(manager, Number(g.id));
+        : await this.conceptRow(manager, Number(g.id), collection);
 
     if (!existing) {
       if (g.id !== undefined && g.id !== null)
@@ -563,7 +715,7 @@ export class GlossaryStore implements GlossaryStorage {
       }
       await manager.query(
         `INSERT INTO gc_collection_members (collection_id, concept_id) VALUES (?, ?)`,
-        [await this.collectionId(manager, schemeId), conceptId],
+        [await this.collectionId(manager, schemeId, collection), conceptId],
       );
       await this.writeLabels(manager, conceptId, labels);
       await this.log(manager, conceptId, 'create', email, {
@@ -706,8 +858,22 @@ export class GlossaryStore implements GlossaryStorage {
     manager?: EntityManager,
     actor: GlossaryActor = {},
   ): Promise<void> {
-    const m = this.m(manager);
-    const row = await this.conceptRow(m, Number(id));
+    await this.writePortfolios(
+      this.m(manager),
+      Number(id),
+      portfolioIds,
+      actor,
+    );
+  }
+
+  private async writePortfolios(
+    m: EntityManager,
+    id: number,
+    portfolioIds: number[],
+    actor: GlossaryActor,
+    collection: string = GLOSSARY_COLLECTION_CODE,
+  ): Promise<void> {
+    const row = await this.conceptRow(m, Number(id), collection);
     if (!row)
       throw new BadRequestException(`Glossary term ${id} was not found`);
     const extra = parseExtra(row.extra);

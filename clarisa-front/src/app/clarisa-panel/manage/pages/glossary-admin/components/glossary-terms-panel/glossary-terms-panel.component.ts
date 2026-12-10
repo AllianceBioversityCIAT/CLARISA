@@ -2,9 +2,15 @@ import { Component, Input, OnChanges, OnInit, SimpleChanges } from '@angular/cor
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { GlossaryAdminTerm, GlossaryPortfolioRef, ManageApiService } from '../../../../services/manage-api.service';
-import { Observable } from 'rxjs';
+import { Observable, defer, forkJoin, of, throwError } from 'rxjs';
+import { catchError, map, switchMap } from 'rxjs/operators';
 import { matchDropdownPanelToTrigger } from '../../../../utils/dropdown-panel-width';
 import { apiErrorMessage } from '../../utils/api-error-message';
+import { GlossaryEffectiveField, GlossaryGroup, GlossaryGroupTerm, GlossaryGroupsApiService } from '../../services/glossary-groups-api.service';
+import { buildExtraGroup, dynamicFieldsOf, extraPayload, hasPortfoliosField } from '../../utils/dynamic-fields';
+
+/** Code of the default group: the one the public glossary (`GET api/glossary`) is built from. */
+export const DEFAULT_GROUP_CODE = 'glossary';
 
 interface PortfolioOption {
   label: string;
@@ -83,6 +89,32 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
   unassignedCount = 0;
   unassignedActiveCount = 0;
 
+  // ---------------------------------------------------------------- groups
+  groups: GlossaryGroup[] = [];
+  selectedGroupCode = DEFAULT_GROUP_CODE;
+  currentGroup: GlossaryGroup | null = null;
+  /** The default group keeps every legacy route and the per-portfolio tools. */
+  isDefaultGroup = true;
+  /**
+   * Portfolio UI (filter, column, warning, multiselect) exists only when the
+   * group's effective fields include `portfolios`. Until the groups load — or
+   * if they cannot — the default group behaves exactly as it always did.
+   */
+  showPortfolios = true;
+  /** Effective fields of the group other than portfolios: drawn by type in the term dialog. */
+  dynamicFields: GlossaryEffectiveField[] = [];
+  groupsLoading = false;
+  groupsError = '';
+
+  groupDialogVisible = false;
+  groupForm: FormGroup;
+  fieldsDialogVisible = false;
+
+  /** Ignores the answer of a terms request the person already moved away from. */
+  private termsRequest = 0;
+  /** Set when a term was saved but the call that stores its dynamic fields failed. */
+  private extraFailed = false;
+
   loading = false;
   saving = false;
 
@@ -135,7 +167,8 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
     private readonly _manageApiService: ManageApiService,
     private readonly _formBuilder: FormBuilder,
     private readonly _messageService: MessageService,
-    private readonly _confirmationService: ConfirmationService
+    private readonly _confirmationService: ConfirmationService,
+    private readonly _groupsApi: GlossaryGroupsApiService
   ) {
     this.form = this._formBuilder.group({
       term: ['', [Validators.required, Validators.maxLength(500)]],
@@ -148,7 +181,14 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
       // One text input, labels separated by `;`. Split into a list on submit.
       alternative_labels: [''],
       portfolio_ids: [[] as number[]],
-      show_in_dashboard: [false]
+      show_in_dashboard: [false],
+      // One control per dynamic field of the group; rebuilt each time the dialog opens.
+      extra: this._formBuilder.group({})
+    });
+
+    this.groupForm = this._formBuilder.group({
+      label: ['', [Validators.required, Validators.maxLength(255)]],
+      parent_code: [null as string | null]
     });
 
     this.splitForm = this._formBuilder.group({
@@ -159,6 +199,7 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
 
   ngOnInit(): void {
     this.loadPortfolios();
+    this.loadGroups();
     this.loadTerms();
   }
 
@@ -172,8 +213,19 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
 
   loadTerms(): void {
     this.loading = true;
-    this._manageApiService.getGlossaryTerms('all').subscribe({
+    const requestId = ++this.termsRequest;
+    const groupCode = this.selectedGroupCode;
+    const terms$: Observable<GlossaryAdminTerm[]> = this.isDefaultGroup
+      ? this.defaultTermsWithExtra()
+      : this._groupsApi
+          .getTerms(groupCode, 'all')
+          .pipe(map(response => (Array.isArray(response) ? response : []).map(term => this.fromGroupTerm(term))));
+
+    terms$.subscribe({
       next: response => {
+        if (requestId !== this.termsRequest) {
+          return;
+        }
         this.terms = Array.isArray(response) ? response : [];
         this.countVersions();
         this.buildConcepts();
@@ -182,10 +234,172 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
         this.loading = false;
       },
       error: error => {
+        if (requestId !== this.termsRequest) {
+          return;
+        }
         this.loading = false;
         this.toastError(error);
       }
     });
+  }
+
+  /**
+   * The prms-glossary rows (old route, no custom values) with the custom values
+   * of each term merged in from `groups/glossary/terms`. Without them the edit
+   * dialog would open empty and wipe the stored values on save. If that call
+   * fails, the rows still load and the dynamic fields stay read-only for this
+   * load (`extraUnavailable`), so nothing is sent for them.
+   */
+  private defaultTermsWithExtra(): Observable<GlossaryAdminTerm[]> {
+    const extra$ = defer(() => this._groupsApi.getTerms(DEFAULT_GROUP_CODE, 'all')).pipe(
+      map(response => (Array.isArray(response) ? response : []) as GlossaryGroupTerm[]),
+      catchError(() => of(null))
+    );
+    return forkJoin([this._manageApiService.getGlossaryTerms('all'), extra$]).pipe(
+      map(([rows, groupTerms]) => {
+        this.extraUnavailable = groupTerms === null;
+        const byId = new Map((groupTerms ?? []).map(term => [Number(term.id), term.extra ?? {}]));
+        return (Array.isArray(rows) ? rows : []).map(row => ({ ...row, extra: byId.get(Number(row.id)) ?? {} }));
+      })
+    );
+  }
+
+  /** A term of another group, shaped like the rows the table already knows how to draw. */
+  private fromGroupTerm(term: GlossaryGroupTerm): GlossaryAdminTerm {
+    return {
+      id: term.id,
+      // Terms of another group have no versions: each one is its own concept.
+      group_id: term.id,
+      term: term.term,
+      definition: term.definition,
+      source: term.source ?? null,
+      source_url: term.source_url ?? null,
+      reference_date: term.reference_date ?? null,
+      alternative_labels: term.alternative_labels ?? [],
+      is_active: term.is_active,
+      show_in_dashboard: false,
+      application_name: null,
+      portfolios: term.portfolios ?? [],
+      last_modified_at: term.last_modified_at ?? null,
+      group_code: term.group_code,
+      extra: term.extra ?? {}
+    };
+  }
+
+  // ---------------------------------------------------------------- groups
+
+  loadGroups(selectCode?: string): void {
+    this.groupsLoading = true;
+    this.groupsError = '';
+    this._groupsApi.getGroups().subscribe({
+      next: response => {
+        this.groups = Array.isArray(response) ? response : [];
+        this.groupsLoading = false;
+        const wanted = selectCode ?? this.selectedGroupCode;
+        const found = this.groups.find(group => group.code === wanted) ?? this.groups.find(group => group.is_default);
+        const changed = !!found && found.code !== this.selectedGroupCode;
+        this.selectedGroupCode = found?.code ?? DEFAULT_GROUP_CODE;
+        if (changed) {
+          this.onGroupChange();
+        } else {
+          this.refreshGroupState();
+        }
+      },
+      error: error => {
+        this.groupsLoading = false;
+        this.groupsError = apiErrorMessage(error, 'The groups could not be loaded');
+        this.toastError(error);
+      }
+    });
+  }
+
+  /** Derived flags are fields, not getters: the template reads them on every pass. */
+  private refreshGroupState(): void {
+    this.currentGroup = this.groups.find(group => group.code === this.selectedGroupCode) ?? null;
+    this.isDefaultGroup = this.currentGroup ? this.currentGroup.is_default : this.selectedGroupCode === DEFAULT_GROUP_CODE;
+    this.showPortfolios = this.currentGroup ? hasPortfoliosField(this.currentGroup.fields) : this.isDefaultGroup;
+    this.dynamicFields = dynamicFieldsOf(this.currentGroup?.fields);
+  }
+
+  onGroupChange(): void {
+    this.refreshGroupState();
+    this.search = '';
+    this.statusFilter = 'all';
+    this.portfolioFilter = null;
+    this.terms = [];
+    this.concepts = [];
+    this.filteredTerms = [];
+    this.loadTerms();
+  }
+
+  /** Fields of the selected group as the header summarises them. */
+  get fieldSummary(): string {
+    const names = (this.currentGroup?.fields ?? []).map(field => field.label);
+    return names.length ? names.join(' · ') : '';
+  }
+
+  /** Indent level of a group: the back counts `depth` from 1 (a root group is 1). */
+  levelOf(group: GlossaryGroup): number {
+    return Math.max(0, Number(group?.depth ?? 1) - 1);
+  }
+
+  /** Parent choices of the new-group dialog: every group, indented by depth. */
+  get parentOptions(): { label: string; value: string }[] {
+    return this.groups.map(group => ({ label: `${'\u2003'.repeat(this.levelOf(group))}${group.label}`, value: group.code }));
+  }
+
+  openGroupDialog(): void {
+    this.groupForm.reset({ label: '', parent_code: null });
+    this.groupDialogVisible = true;
+  }
+
+  closeGroupDialog(): void {
+    this.groupDialogVisible = false;
+  }
+
+  submitGroup(): void {
+    if (this.groupForm.invalid) {
+      this.groupForm.markAllAsTouched();
+      return;
+    }
+    const value = this.groupForm.value;
+    const label = (value.label ?? '').trim();
+    if (!label) {
+      this.groupForm.get('label')!.setErrors({ required: true });
+      this.groupForm.markAllAsTouched();
+      return;
+    }
+    this.saving = true;
+    this._groupsApi.createGroup({ label, ...(value.parent_code ? { parent_code: value.parent_code } : {}) }).subscribe({
+      next: created => {
+        this.saving = false;
+        this._messageService.add({
+          severity: 'success',
+          summary: 'Group created',
+          detail: `"${created?.label ?? label}" is ready. Add its fields next.`
+        });
+        this.closeGroupDialog();
+        this.loadGroups(created?.code);
+      },
+      error: error => {
+        this.saving = false;
+        this.toastError(error);
+      }
+    });
+  }
+
+  openFieldsDialog(): void {
+    if (this.currentGroup) {
+      this.fieldsDialogVisible = true;
+    }
+  }
+
+  /** The fields dialog changed the group's fields: redraw what depends on them. */
+  onFieldsChanged(fields: GlossaryEffectiveField[]): void {
+    this.groups = this.groups.map(group => (group.code === this.selectedGroupCode ? { ...group, fields } : group));
+    this.refreshGroupState();
+    // Subgroups inherit these fields: reload every group so they are not stale.
+    this.loadGroups();
   }
 
   private loadPortfolios(): void {
@@ -334,6 +548,7 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
       portfolio_ids: [],
       show_in_dashboard: false
     });
+    this.resetExtra(null);
     this.dialogVisible = true;
   }
 
@@ -350,7 +565,16 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
       portfolio_ids: term.portfolios.map(portfolio => portfolio.id),
       show_in_dashboard: term.show_in_dashboard
     });
+    this.resetExtra(term.extra);
+    if (this.extraLocked) {
+      this.extraGroup.disable();
+    }
     this.dialogVisible = true;
+  }
+
+  /** The custom values of prms-glossary could not be read: they are shown read-only and never sent. */
+  get extraLocked(): boolean {
+    return this.isDefaultGroup && this.extraUnavailable && !!this.editingTerm;
   }
 
   closeDialog(): void {
@@ -366,35 +590,63 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
     }
 
     const value = this.form.value;
+    const code = this.selectedGroupCode;
     // The three provenance fields are always sent, empty string included: that
     // is how the API is told to clear a source entered by mistake. Omitting
     // them would leave the stored value untouched forever. The labels follow
     // the same rule: an empty input sends `[]`, which clears them.
-    const body = {
+    const common = {
       term: (value.term ?? '').trim(),
       definition: (value.definition ?? '').trim(),
       source: (value.source ?? '').trim(),
       source_url: (value.source_url ?? '').trim(),
       reference_date: (value.reference_date ?? '').trim(),
       alternative_labels: this.splitLabels(value.alternative_labels),
-      portfolio_ids: value.portfolio_ids ?? [],
-      show_in_dashboard: !!value.show_in_dashboard,
-      ...(this.editingTerm || this.groupOfForNewTerm === null ? {} : { group_of: this.groupOfForNewTerm })
+      ...(this.showPortfolios ? { portfolio_ids: value.portfolio_ids ?? [] } : {})
     };
+    const editingExtra = this.editingTerm ? (this.editingTerm.extra ?? {}) : undefined;
+    const extra = this.extraLocked ? {} : extraPayload(this.dynamicFields, this.form.get('extra')?.value ?? {}, editingExtra as any);
+    const hasExtra = this.dynamicFields.length > 0 && Object.keys(extra).length > 0;
 
     this.saving = true;
+    this.extraFailed = false;
+    const editing = this.editingTerm;
+    let request$: Observable<unknown>;
 
-    const request$ = this.editingTerm
-      ? this._manageApiService.updateGlossaryTerm(this.editingTerm.id, body)
-      : this._manageApiService.createGlossaryTerm(body);
+    if (this.isDefaultGroup) {
+      // The default group keeps its own routes; the dynamic fields travel in a second call.
+      const body = {
+        ...common,
+        show_in_dashboard: !!value.show_in_dashboard,
+        ...(editing || this.groupOfForNewTerm === null ? {} : { group_of: this.groupOfForNewTerm })
+      };
+      const saved$: Observable<{ id?: number } | null> = editing
+        ? this._manageApiService.updateGlossaryTerm(editing.id, body)
+        : this._manageApiService.createGlossaryTerm(body);
+      request$ = hasExtra
+        ? saved$.pipe(
+            switchMap(saved =>
+              this._groupsApi.setExtra(code, editing?.id ?? (saved as { id: number }).id, extra).pipe(
+                catchError(error => {
+                  this.extraFailed = true;
+                  return throwError(() => error);
+                })
+              )
+            )
+          )
+        : saved$;
+    } else {
+      const body = { ...common, ...(hasExtra ? { extra } : {}) };
+      request$ = editing ? this._groupsApi.updateTerm(code, editing.id, body) : this._groupsApi.createTerm(code, body);
+    }
 
     request$.subscribe({
       next: () => {
         this.saving = false;
         this._messageService.add({
           severity: 'success',
-          summary: this.editingTerm ? 'Term updated' : 'Term created',
-          detail: `"${body.term}" was saved successfully`
+          summary: editing ? 'Term updated' : 'Term created',
+          detail: `"${common.term}" was saved successfully`
         });
         this.closeDialog();
         this.loadTerms();
@@ -402,6 +654,17 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
       error: error => {
         this.saving = false;
         this.toastError(error);
+        if (this.extraFailed) {
+          // The term itself is saved; keeping the dialog open on "create" would duplicate it on retry.
+          this._messageService.add({
+            severity: 'warn',
+            summary: 'Term saved without its extra fields',
+            detail: 'Open the term and save it again to store them.',
+            life: 8000
+          });
+          this.closeDialog();
+          this.loadTerms();
+        }
       }
     });
   }
@@ -409,6 +672,7 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
   toggleStatus(term: GlossaryAdminTerm): void {
     const nextState = !term.is_active;
 
+    const code = this.selectedGroupCode;
     this._confirmationService.confirm({
       header: nextState ? 'Activate term' : 'Deactivate term',
       message: nextState
@@ -417,7 +681,10 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
       acceptLabel: nextState ? 'Activate' : 'Deactivate',
       acceptButtonStyleClass: nextState ? 'p-button-success' : 'p-button-danger',
       accept: () => {
-        this._manageApiService.setGlossaryTermStatus(term.id, nextState).subscribe({
+        const status$: Observable<unknown> = this.isDefaultGroup
+          ? this._manageApiService.setGlossaryTermStatus(term.id, nextState)
+          : this._groupsApi.updateTerm(code, term.id, { is_active: nextState });
+        status$.subscribe({
           next: () => {
             this._messageService.add({
               severity: 'success',
@@ -489,6 +756,7 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
       portfolio_ids: [],
       show_in_dashboard: anchor.show_in_dashboard
     });
+    this.resetExtra(null);
     this.dialogPortfolioOptions = this.portfolioOptions;
     this.groupOfForNewTerm = anchor.id;
     this.versionsVisible = false;
@@ -497,6 +765,8 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
 
   /** Set while the create dialog is adding a version to an existing concept. */
   private groupOfForNewTerm: number | null = null;
+  /** The custom values of prms-glossary could not be read in the last load. */
+  extraUnavailable = false;
 
   /** Only the portfolios the record holds can move to the new version. */
   openSplit(term: GlossaryAdminTerm): void {
@@ -641,6 +911,23 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
 
   portfolioLabel(portfolio: GlossaryPortfolioRef): string {
     return portfolio.acronym || portfolio.name;
+  }
+
+  /** Rebuilds the dynamic-field controls for the dialog that is about to open. */
+  private resetExtra(stored: GlossaryAdminTerm['extra'] | null | undefined): void {
+    this.form.setControl('extra', buildExtraGroup(this._formBuilder, this.dynamicFields, stored as any));
+  }
+
+  get extraGroup(): FormGroup {
+    return this.form.get('extra') as FormGroup;
+  }
+
+  /** Header of the table's empty state. */
+  get emptyText(): string {
+    if (this.loading) {
+      return 'Loading terms…';
+    }
+    return this.terms.length ? 'No glossary terms match the current filters.' : 'This group has no terms yet.';
   }
 
   get dialogTitle(): string {

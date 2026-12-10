@@ -1,0 +1,57 @@
+<div class="dynamic-fields" *ngIf="drawn.length" [formGroup]="group">
+  <div class="field" *ngFor="let field of drawn; trackBy: trackByCode">
+    <label [attr.for]="'dyn-' + field.code">
+      {{ field.label }} <span class="required" *ngIf="field.required" aria-label="required">*</span>
+      <span class="dynamic-fields__origin" *ngIf="field.inherited_from">from {{ field.inherited_from }}</span>
+    </label>
+
+    <ng-container [ngSwitch]="field.type">
+      <textarea *ngSwitchCase="'long_text'" [id]="'dyn-' + field.code" pInputTextarea [formControlName]="field.code" rows="4"></textarea>
+
+      <textarea
+        *ngSwitchCase="'multi_text'"
+        [id]="'dyn-' + field.code"
+        pInputTextarea
+        [formControlName]="field.code"
+        rows="3"
+        placeholder="One value per line"></textarea>
+
+      <input *ngSwitchCase="'url'" [id]="'dyn-' + field.code" type="url" pInputText [formControlName]="field.code" placeholder="https://..." />
+
+      <input *ngSwitchCase="'date'" [id]="'dyn-' + field.code" type="date" pInputText [formControlName]="field.code" />
+
+      <input *ngSwitchCase="'number'" [id]="'dyn-' + field.code" type="number" pInputText [formControlName]="field.code" />
+
+      <p-dropdown
+        *ngSwitchCase="'list'"
+        [inputId]="'dyn-' + field.code"
+        appendTo="body"
+        placeholder="Select an option"
+        optionLabel="label"
+        optionValue="value"
+        [options]="field.options || []"
+        [showClear]="!field.required"
+        [formControlName]="field.code"
+        styleClass="full-width">
+      </p-dropdown>
+
+      <p-multiSelect
+        *ngSwitchCase="'multi_list'"
+        [inputId]="'dyn-' + field.code"
+        appendTo="body"
+        display="chip"
+        placeholder="Select one or more options"
+        optionLabel="label"
+        optionValue="value"
+        [options]="field.options || []"
+        [formControlName]="field.code"
+        styleClass="full-width">
+      </p-multiSelect>
+
+      <input *ngSwitchDefault [id]="'dyn-' + field.code" type="text" pInputText [formControlName]="field.code" />
+    </ng-container>
+
+    <small class="field-error" *ngIf="isInvalid(field.code)">{{ field.label }} is required.</small>
+    <small class="field-hint" *ngIf="field.help">{{ field.help }}</small>
+  </div>
+</div>

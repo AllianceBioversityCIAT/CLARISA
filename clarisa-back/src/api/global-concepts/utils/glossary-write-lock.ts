@@ -45,8 +45,10 @@ export async function glossaryConceptIds(
     ),
   ];
   if (!ids.length) return new Set();
+  // Every glossary group, not only `glossary` (2026-12-10): the terms of a
+  // group made in the panel are glossary terms too.
   const collections = await manager.find(GcCollection, {
-    where: { code: GLOSSARY_COLLECTION_CODE },
+    where: [{ code: GLOSSARY_COLLECTION_CODE }, { glossary_group: true }],
   });
   if (!collections.length) return new Set();
   const members = await manager.find(GcCollectionMember, {
