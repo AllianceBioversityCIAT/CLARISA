@@ -69,6 +69,8 @@ export class ListWorkspaceComponent implements OnInit, OnDestroy {
   refreshing = false;
   /** What of the reference data could not be read; the screen stays usable without it. */
   failedParts: WorkspacePart[] = [];
+  /** Just published: open Records when the list reads back as published (the next step is adding records). */
+  private recordsAfterReload = false;
 
   /** `-1` until the route says which list: id 0 must still load (and say «not found»). */
   private id = -1;
@@ -121,6 +123,8 @@ export class ListWorkspaceComponent implements OnInit, OnDestroy {
 
   load(): void {
     this.restart$.next();
+    // Another list (or the same one from scratch): a pending «open Records» belonged to what was on screen.
+    this.recordsAfterReload = false;
     if (!Number.isInteger(this.id) || this.id <= 0) {
       this.state = 'missing';
       return;
@@ -186,9 +190,13 @@ export class ListWorkspaceComponent implements OnInit, OnDestroy {
           this.owners = owners.value;
           this.failedParts = failedOf(lists, types, owners);
           this.refreshing = false;
+          const openRecords = this.recordsAfterReload && detail.status === 'published';
+          this.recordsAfterReload = false;
+          if (openRecords) this.setTab('records');
         },
         error: err => {
           this.refreshing = false;
+          this.recordsAfterReload = false;
           const info = readApiError(err);
           if (info.status === 404 || info.status === 403) {
             this.detail = null;
@@ -233,6 +241,16 @@ export class ListWorkspaceComponent implements OnInit, OnDestroy {
   /** «Retry» of the notice about reference data that could not be read. */
   retryParts(): void {
     this.reload('retry');
+  }
+
+  /**
+   * The list was published: read it again and, once it reads back as published,
+   * go to Records, where its first records are added. If that read fails or the
+   * list is still a draft, the screen stays where it is.
+   */
+  onPublished(): void {
+    this.recordsAfterReload = true;
+    this.reload('saved');
   }
 
   setTab(tab: WorkspaceTab): void {
