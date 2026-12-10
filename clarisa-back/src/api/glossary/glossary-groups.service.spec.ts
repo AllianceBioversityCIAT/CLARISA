@@ -19,6 +19,7 @@ import {
 } from '../global-concepts/entities/gc-field.entity';
 import { GcListValue } from '../global-concepts/entities/gc-list-value.entity';
 import { Portfolio } from '../portfolio/entities/portfolio.entity';
+import { User } from '../user/entities/user.entity';
 import { Glossary } from './entities/glossary.entity';
 import { GlossaryGroupsService } from './glossary-groups.service';
 
@@ -451,6 +452,59 @@ describe('GlossaryGroupsService', () => {
         portfolios: [],
       });
       expect(store.terms.get('glossary')?.size ?? 0).toBe(0);
+    });
+
+    it('names who made the last change of each term', async () => {
+      const w = await groupWithFields();
+      w.db.seed(User, {
+        id: 1,
+        first_name: 'Ana',
+        last_name: 'Ruiz',
+        email: 'admin@cgiar.org',
+      } as any);
+      w.db.seed(User, {
+        id: 2,
+        first_name: '',
+        last_name: '',
+        email: 'editor@cgiar.org',
+      } as any);
+      const created = await w.service.createTerm(
+        'alliance-terms',
+        {
+          term: 'Water security',
+          definition: 'Reliable access to water.',
+          extra: { owner_unit: 'Climate' },
+        },
+        user,
+      );
+      expect(created.last_modified_by).toEqual({
+        id: 1,
+        name: 'Ana Ruiz',
+        email: 'admin@cgiar.org',
+      });
+      const edited = await w.service.updateTerm(
+        'alliance-terms',
+        created.id,
+        { definition: 'Steady access to water.' },
+        { userId: 2, email: 'editor@cgiar.org' } as any,
+      );
+      expect(edited.last_modified_by).toEqual({
+        id: 2,
+        name: 'editor@cgiar.org',
+        email: 'editor@cgiar.org',
+      });
+      const [listed] = await w.service.listTerms('alliance-terms');
+      expect(listed.last_modified_by?.name).toBe('editor@cgiar.org');
+    });
+
+    it('leaves the author empty when the user id does not resolve', async () => {
+      const { service } = await groupWithFields();
+      const t = await service.createTerm(
+        'alliance-terms',
+        { term: 'Soil', definition: 'Ground.', extra: { owner_unit: 'X' } },
+        user,
+      );
+      expect(t.last_modified_by).toBeNull();
     });
 
     it('a field required in the group is required on create', async () => {

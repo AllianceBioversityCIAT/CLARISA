@@ -1,3 +1,4 @@
+import { GlossaryAuditUserDto } from './glossary-admin.dto';
 import {
   ArrayMaxSize,
   IsArray,
@@ -251,6 +252,8 @@ export interface GroupTermDto {
   alternative_labels: string[];
   is_active: boolean;
   last_modified_at: string | null;
+  /** Who made that change. Null when the user id does not resolve to a user. */
+  last_modified_by: GlossaryAuditUserDto | null;
   group_code: string;
   extra: Record<string, unknown>;
   portfolios: { id: number; name: string; acronym: string }[];

@@ -99,6 +99,7 @@ export interface GlossaryGroupTerm {
   alternative_labels: string[];
   is_active: boolean;
   last_modified_at?: string | null;
+  last_modified_by?: { id: number; name: string; email: string } | null;
   group_code: string;
   extra: Record<string, GlossaryExtraValue>;
   portfolios: { id: number; name: string; acronym: string }[];

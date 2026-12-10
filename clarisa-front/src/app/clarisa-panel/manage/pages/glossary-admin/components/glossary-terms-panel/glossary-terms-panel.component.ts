@@ -281,6 +281,7 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
       application_name: null,
       portfolios: term.portfolios ?? [],
       last_modified_at: term.last_modified_at ?? null,
+      last_modified_by: term.last_modified_by ?? null,
       group_code: term.group_code,
       extra: term.extra ?? {}
     };
