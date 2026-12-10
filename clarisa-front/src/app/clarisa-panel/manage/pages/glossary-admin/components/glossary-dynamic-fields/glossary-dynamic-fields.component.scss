@@ -1,0 +1,22 @@
+.required {
+  color: #dc2626;
+}
+
+.dynamic-fields__origin {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--cl-line, #e5e7eb);
+  color: var(--cl-ink-3, #6b7280);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+:host ::ng-deep .full-width {
+  width: 100%;
+}
+
+:host ::ng-deep textarea {
+  width: 100%;
+  resize: vertical;
+}

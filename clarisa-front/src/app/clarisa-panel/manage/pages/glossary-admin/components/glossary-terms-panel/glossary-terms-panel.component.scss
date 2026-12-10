@@ -332,3 +332,95 @@
     min-width: 0;
   }
 }
+
+/* ------------------------------------------------------------ group bar */
+.group-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--cl-line);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.group-bar__picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.group-bar__label,
+.group-bar__fields-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cl-ink-3);
+}
+
+.group-bar__fields {
+  display: flex;
+  flex: 1 1 260px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.group-bar__none {
+  font-size: 12px;
+  color: var(--cl-ink-3);
+}
+
+.group-bar__actions {
+  display: inline-flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.group-bar__error {
+  margin: -6px 0 12px;
+  font-size: 12px;
+  color: #991b1b;
+}
+
+.group-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  &__icon {
+    font-size: 12px;
+    color: var(--cl-ink-3);
+  }
+
+  &__count {
+    margin-left: 4px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #f3f4f6;
+    font-size: 11px;
+    color: var(--cl-ink-3);
+  }
+}
+
+:host ::ng-deep .filter-dropdown--group {
+  min-width: 16rem;
+}
+
+.chip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #f3f4f6;
+  color: var(--cl-ink-2);
+  font-size: 11px;
+  font-weight: 500;
+
+  &--inherited {
+    background: #e0f2fe;
+    color: #075985;
+  }
+}

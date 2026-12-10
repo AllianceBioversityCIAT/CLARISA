@@ -2,7 +2,12 @@ import { of } from 'rxjs';
 import { FormBuilder } from '@angular/forms';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { GlossaryTermsPanelComponent } from './glossary-terms-panel.component';
+import { GlossaryGroupsApiService } from '../../services/glossary-groups-api.service';
+
 import { ManageApiService } from '../../../../services/manage-api.service';
+
+/** No groups answered: the panel falls back to the default group, as it behaved before groups existed. */
+const groupsApiStub = { getGroups: () => of([]) } as unknown as GlossaryGroupsApiService;
 
 /** The create dialog never sends `editorial_status`: the panel always creates approved (pinned as-is, 2026-10-29). */
 describe('GlossaryTermsPanelComponent — create body contract', () => {
@@ -18,7 +23,8 @@ describe('GlossaryTermsPanelComponent — create body contract', () => {
       api,
       new FormBuilder(),
       { add: jest.fn() } as unknown as MessageService,
-      { confirm: jest.fn() } as unknown as ConfirmationService
+      { confirm: jest.fn() } as unknown as ConfirmationService,
+      groupsApiStub
     );
     component.ngOnInit();
   });
