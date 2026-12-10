@@ -33,6 +33,8 @@ import {
 } from '../global-concepts/utils/custom-fields';
 import { Portfolio } from '../portfolio/entities/portfolio.entity';
 import { UserData } from '../../shared/interfaces/user-data';
+import { User } from '../user/entities/user.entity';
+import { GlossaryAuditUserDto } from './dto/glossary-admin.dto';
 import { Glossary } from './entities/glossary.entity';
 import { GLOSSARY_PORTFOLIOS_KEY, GlossaryStore } from './glossary-store';
 import {
@@ -664,6 +666,7 @@ export class GlossaryGroupsService {
     g: Glossary,
     extra: Record<string, unknown>,
     fields: EffectiveFieldDto[],
+    users: Map<number, GlossaryAuditUserDto>,
   ): GroupTermDto {
     const shown = new Set(
       fields.map((f) => f.code).filter((c) => c !== GLOSSARY_PORTFOLIOS_KEY),
@@ -681,6 +684,7 @@ export class GlossaryGroupsService {
       alternative_labels: g.alternativeLabels,
       is_active: !!g.auditableFields?.is_active,
       last_modified_at: at ? new Date(at).toISOString() : null,
+      last_modified_by: users.get(this.lastModifiedById(g)) ?? null,
       group_code: groupCode,
       extra: Object.fromEntries(
         Object.entries(extra ?? {}).filter(([k]) => shown.has(k)),
@@ -689,6 +693,66 @@ export class GlossaryGroupsService {
         ? g.portfolios
         : [],
     };
+  }
+
+  /**
+   * The user behind the last change: `updated_by`, or the creator when nobody
+   * edited the term since. Same rule as the glossary admin list.
+   */
+  private lastModifiedById(g: Glossary): number {
+    return Number(
+      g.auditableFields?.updated_by ?? g.auditableFields?.created_by,
+    );
+  }
+
+  /** The authors of the last change of every term, in one query. */
+  private async auditUsers(
+    manager: EntityManager,
+    terms: Glossary[],
+  ): Promise<Map<number, GlossaryAuditUserDto>> {
+    const ids = [
+      ...new Set(
+        terms
+          .map((t) => this.lastModifiedById(t))
+          .filter((id) => Number.isInteger(id) && id > 0),
+      ),
+    ];
+    if (!ids.length) return new Map();
+    const users = await manager.find(User, {
+      where: { id: In(ids) },
+      select: { id: true, first_name: true, last_name: true, email: true },
+    });
+    return new Map(
+      (users ?? []).map((u) => [
+        Number(u.id),
+        {
+          id: Number(u.id),
+          name:
+            [u.first_name, u.last_name]
+              .filter((part) => !!part?.trim())
+              .join(' ')
+              .trim() || u.email,
+          email: u.email,
+        },
+      ]),
+    );
+  }
+
+  /** One term as the API returns it, read back after a write. */
+  private async readTerm(
+    manager: EntityManager,
+    groupCode: string,
+    id: number,
+    fields: EffectiveFieldDto[],
+  ): Promise<GroupTermDto> {
+    const g = await this._store.byIdIn(groupCode, id, manager);
+    return this.toTermDto(
+      groupCode,
+      g,
+      (await this._store.extraIn(groupCode, id, manager)) ?? {},
+      fields,
+      await this.auditUsers(manager, [g]),
+    );
   }
 
   async listTerms(
@@ -701,15 +765,21 @@ export class GlossaryGroupsService {
     const fields = await this.effectiveFields(manager, scheme, groups, group);
     const terms = await this._store.allIn(group.code, manager);
     const extras = await this._store.extrasIn(group.code, manager);
-    return terms
-      .filter(
-        (t) =>
-          show === 'all' ||
-          !!t.auditableFields?.is_active === (show === 'active'),
-      )
-      .map((t) =>
-        this.toTermDto(group.code, t, extras.get(Number(t.id)) ?? {}, fields),
-      );
+    const shown = terms.filter(
+      (t) =>
+        show === 'all' ||
+        !!t.auditableFields?.is_active === (show === 'active'),
+    );
+    const users = await this.auditUsers(manager, shown);
+    return shown.map((t) =>
+      this.toTermDto(
+        group.code,
+        t,
+        extras.get(Number(t.id)) ?? {},
+        fields,
+        users,
+      ),
+    );
   }
 
   /** What `mergeExtra` validates against: the group's fields, `required` from the link. */
@@ -874,12 +944,7 @@ export class GlossaryGroupsService {
           manager,
           user,
         );
-      return this.toTermDto(
-        group.code,
-        await this._store.byIdIn(group.code, id, manager),
-        (await this._store.extraIn(group.code, id, manager)) ?? {},
-        fields,
-      );
+      return this.readTerm(manager, group.code, id, fields);
     });
   }
 
@@ -948,12 +1013,7 @@ export class GlossaryGroupsService {
           manager,
           user,
         );
-      return this.toTermDto(
-        group.code,
-        await this._store.byIdIn(group.code, id, manager),
-        (await this._store.extraIn(group.code, id, manager)) ?? {},
-        fields,
-      );
+      return this.readTerm(manager, group.code, id, fields);
     });
   }
 
@@ -982,12 +1042,7 @@ export class GlossaryGroupsService {
         false,
       );
       await this._store.setExtraIn(group.code, id, next, manager, user);
-      return this.toTermDto(
-        group.code,
-        await this._store.byIdIn(group.code, id, manager),
-        (await this._store.extraIn(group.code, id, manager)) ?? {},
-        fields,
-      );
+      return this.readTerm(manager, group.code, id, fields);
     });
   }
 }

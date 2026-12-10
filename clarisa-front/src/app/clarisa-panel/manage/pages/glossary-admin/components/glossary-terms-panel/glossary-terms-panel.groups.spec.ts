@@ -105,6 +105,14 @@ describe('GlossaryTermsPanelComponent — groups and dynamic fields', () => {
     expect(component.isDefaultGroup).toBe(false);
   });
 
+  it('shows who made the last change of a term of another group', () => {
+    const author = { id: 4, name: 'Ana Ruiz', email: 'ana@cgiar.org' };
+    groupsApi['getTerms'].mockReturnValue(of([{ ...stored(1), last_modified_by: author }]));
+    select('methods');
+
+    expect(component.terms[0].last_modified_by).toEqual(author);
+  });
+
   it('draws the dynamic fields of the group in the dialog and loads the stored values on edit', () => {
     select('methods');
     component.openEdit(component.terms[0]);
