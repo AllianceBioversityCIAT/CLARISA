@@ -120,6 +120,17 @@ describe('ListWorkspaceComponent', () => {
       expect(router.navigate).not.toHaveBeenCalled();
     });
 
+    it('moving to another list before the answer drops the jump', () => {
+      const c = create();
+      api.list.mockReturnValue(new Subject());
+      c.onPublished();
+      api.list.mockReturnValue(of(detail({ id: 8 })));
+      params.next(convertToParamMap({ id: '8' }));
+      api.list.mockReturnValue(of(detail({ id: 8, status: 'published' })));
+      c.reload('saved');
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
     it('a later reload of any other write does not jump to Records', () => {
       const c = create();
       api.list.mockReturnValue(throwError(() => ({ status: 500 })));

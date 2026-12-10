@@ -123,6 +123,8 @@ export class ListWorkspaceComponent implements OnInit, OnDestroy {
 
   load(): void {
     this.restart$.next();
+    // Another list (or the same one from scratch): a pending «open Records» belonged to what was on screen.
+    this.recordsAfterReload = false;
     if (!Number.isInteger(this.id) || this.id <= 0) {
       this.state = 'missing';
       return;
