@@ -1,3 +1,5 @@
+import { HttpException } from '@nestjs/common';
+
 /**
  * Deleting a list takes along the options lists created with its fields
  * («Create a new list here»), and theirs in turn (decision of 2026-12-10).
@@ -111,4 +113,12 @@ export function cascadeMessage(
     );
   }
   return parts.join(' ');
+}
+
+/**
+ * Why an options list stayed, for the screen: CLARISA's own message when it
+ * wrote one for a person, never the database's (it names tables and keys).
+ */
+export function leftReason(e: unknown): string {
+  return e instanceof HttpException ? e.message : 'The database refused it.';
 }

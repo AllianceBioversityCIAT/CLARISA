@@ -1,4 +1,11 @@
-import { BornList, ListUser, cascadeMessage, planCascade } from './cascade';
+import { BadRequestException } from '@nestjs/common';
+import {
+  BornList,
+  ListUser,
+  cascadeMessage,
+  leftReason,
+  planCascade,
+} from './cascade';
 
 /** «Projects» (id 1) is deleted; every born list below hangs from it. */
 const ROOT = 1;
@@ -110,6 +117,26 @@ describe('control lists · deleting a list takes its options lists along', () =>
 
     it('has nothing to take when no list was born from its fields', () => {
       expect(planCascade(ROOT, [], uses([]))).toEqual({ going: [], kept: [] });
+    });
+  });
+
+  describe('leftReason (what the screen says about an options list that stayed)', () => {
+    it('keeps the message CLARISA already wrote for a person', () => {
+      expect(
+        leftReason(
+          new BadRequestException(
+            'Someone else is changing control lists right now.',
+          ),
+        ),
+      ).toBe('Someone else is changing control lists right now.');
+    });
+
+    it('never shows the database error itself', () => {
+      const raw = new Error(
+        'ER_ROW_IS_REFERENCED_2: Cannot delete or update a parent row: a foreign key constraint fails (`clarisadb`.`cl_fields`)',
+      );
+      expect(leftReason(raw)).toBe('The database refused it.');
+      expect(leftReason('boom')).toBe('The database refused it.');
     });
   });
 

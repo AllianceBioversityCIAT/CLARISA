@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
@@ -18,6 +19,7 @@ import {
   CascadePlan,
   ListUser,
   cascadeMessage,
+  leftReason,
   planCascade,
 } from './cascade';
 import {
@@ -154,6 +156,8 @@ function flag(v: unknown, name: string): boolean | undefined {
  * change (review 2026-11-13 §8, conditions 1 and 2).
  */
 export class ListsService {
+  private readonly logger = new Logger('ControlLists');
+
   constructor(
     private readonly main: DataSource,
     private readonly engine: EngineService,
@@ -1356,7 +1360,10 @@ export class ListsService {
           await this.dropListIn(lock, await this.find(b.id), actor);
           also.push({ id: b.id, code: b.code, name: b.name });
         } catch (e) {
-          left.push({ name: b.name, reason: String(e?.message ?? e) });
+          this.logger.warn(
+            `[delete_list] "${list.name}" deleted, its options list "${b.name}" stayed · ${e?.message ?? e}`,
+          );
+          left.push({ name: b.name, reason: leftReason(e) });
         }
       }
       return { deleted: true, also, left };
