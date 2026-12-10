@@ -22,3 +22,11 @@
   flex: none;
   min-height: 40px;
 }
+
+/* The chosen owner role with its description: on a narrow screen or with large text it wraps, it is never cut with «…». */
+.nl-owner-value {
+  display: block;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

@@ -177,7 +177,7 @@ describe('the dialogs as drawn', () => {
       (f.componentInstance as any).ownerId = 2;
       await settle(f);
       // One piece of text, exactly as shown: split in two elements the space before «·» was lost in the label (2026-12-10).
-      expect((q(f, '.p-dropdown-label .dd-selected') as HTMLElement | null)?.textContent).toBe('GL · Glossary');
+      expect((q(f, '.p-dropdown-label .nl-owner-value') as HTMLElement | null)?.textContent).toBe('GL · Glossary');
     });
 
     it('with one role there is no tag, and no label pointing at nothing', async () => {
