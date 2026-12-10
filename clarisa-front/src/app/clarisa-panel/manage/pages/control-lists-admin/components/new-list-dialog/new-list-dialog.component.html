@@ -96,7 +96,17 @@
         [style]="{ width: '100%' }"
         styleClass="w-full admin-dropdown"
         panelStyleClass="admin-dropdown-panel"
-        [disabled]="saving"></p-dropdown>
+        [disabled]="saving">
+        <!-- The acronym alone does not say what the role is: its description goes next to it. -->
+        <ng-template pTemplate="selectedItem" let-owner>
+          <strong>{{ owner.acronym }}</strong
+          ><span *ngIf="owner.description"> · {{ owner.description }}</span>
+        </ng-template>
+        <ng-template pTemplate="item" let-owner>
+          <strong>{{ owner.acronym }}</strong
+          ><span *ngIf="owner.description"> · {{ owner.description }}</span>
+        </ng-template>
+      </p-dropdown>
       <small class="field-hint">Only members of this role can manage the list.</small>
     </div>
 

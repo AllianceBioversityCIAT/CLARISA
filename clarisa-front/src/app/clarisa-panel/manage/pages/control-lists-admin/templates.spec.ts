@@ -168,6 +168,17 @@ describe('the dialogs as drawn', () => {
       expect((q(f, 'button[type=submit]') as HTMLButtonElement).disabled).toBe(true);
     });
 
+    it('says what each owner role is, in the options and once chosen, not only its acronym', async () => {
+      const f = await draw(NewListDialogComponent, { owners: [...roles, { id: 3, acronym: 'NX', description: '' }] });
+      (q(f, '.p-dropdown') as HTMLElement).click();
+      await settle(f);
+      const items = Array.from(document.body.querySelectorAll('.p-dropdown-item')).map(e => (e.textContent as string).replace(/\s+/g, ' ').trim());
+      expect(items).toEqual(['CL · Control lists', 'GL · Glossary', 'NX']);
+      (f.componentInstance as any).ownerId = 2;
+      await settle(f);
+      expect((q(f, '.p-dropdown-label') as HTMLElement).textContent?.replace(/\s+/g, ' ').trim()).toBe('GL · Glossary');
+    });
+
     it('with one role there is no tag, and no label pointing at nothing', async () => {
       const f = await draw(NewListDialogComponent, { owners: [roles[0]] });
       const label = q(f, '#cl-new-owner-label') as HTMLElement;
