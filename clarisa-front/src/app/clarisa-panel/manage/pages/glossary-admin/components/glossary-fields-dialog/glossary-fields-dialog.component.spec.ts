@@ -128,4 +128,17 @@ describe('GlossaryFieldsDialogComponent', () => {
 
     expect(api.addField).toHaveBeenCalledWith('methods', { field_code: 'doi', required: true });
   });
+
+  // PrimeNG redraws the option list when [options] gets a new array; a getter that built one per change
+  // detection made the click on an option land on a list that was already gone (clarisatest 2026-12-10).
+  it('keeps the same option arrays between change detection passes', () => {
+    component.schemaFields = [{ id: 9, code: 'owner', label: 'Owner', type: 'text', list_code: null, help: null }] as any;
+    component.fieldLists = [{ code: 'status', label: 'Status', count: 3 }] as any;
+    expect(component.existingOptions).toBe(component.existingOptions);
+    expect(component.listOptions).toBe(component.listOptions);
+    const before = component.listOptions;
+    component.fieldLists = [{ code: 'crops', label: 'Crops', count: 2 }] as any;
+    expect(component.listOptions).not.toBe(before);
+    expect(component.listOptions.map(o => o.value)).toEqual(['crops']);
+  });
 });

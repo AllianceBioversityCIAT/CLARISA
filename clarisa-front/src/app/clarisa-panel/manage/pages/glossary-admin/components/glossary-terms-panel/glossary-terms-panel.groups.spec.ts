@@ -259,4 +259,13 @@ describe('GlossaryTermsPanelComponent — groups and dynamic fields', () => {
       expect(component.parentOptions[0].label).toBe('prms-glossary');
     });
   });
+
+  // Same cause as the fields dialog: a fresh array per change detection lost the click on a parent group.
+  it('keeps the same parent options array between change detection passes', () => {
+    const first = component.parentOptions;
+    expect(component.parentOptions).toBe(first);
+    expect(first.length).toBe(component.groups.length);
+    component.groups = [...component.groups];
+    expect(component.parentOptions).not.toBe(first);
+  });
 });
