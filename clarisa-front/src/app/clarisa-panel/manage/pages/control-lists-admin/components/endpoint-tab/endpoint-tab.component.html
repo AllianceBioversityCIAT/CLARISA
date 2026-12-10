@@ -53,9 +53,9 @@
               pButton
               type="button"
               class="btn-ghost"
-              icon="pi pi-play"
-              label="Try"
-              [attr.aria-label]="'Try: ' + v.title"
+              [icon]="tryKey === v.key ? 'pi pi-times' : 'pi pi-play'"
+              [label]="tryKey === v.key ? 'Close' : 'Try'"
+              [attr.aria-label]="(tryKey === v.key ? 'Close: ' : 'Try: ') + v.title"
               [attr.aria-expanded]="tryKey === v.key"
               [attr.aria-controls]="'cl-try-' + v.key"
               (click)="tryKey === v.key ? closeTry() : openTry(v)"></button>
