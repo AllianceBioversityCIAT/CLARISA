@@ -32,6 +32,22 @@ export function assertNotGlossaryCollection(code: string | null | undefined) {
   }
 }
 
+/**
+ * 409 when a write targets a glossary group made in the glossary panel
+ * (2026-12-10). The code check above only knows `glossary`; a group carries
+ * `glossary_group`, and renaming, filling or deleting it from the taxonomy
+ * would change the glossary behind the panel's back.
+ */
+export function assertNotGlossaryGroup(
+  collection: Pick<GcCollection, 'code' | 'glossary_group'> | null | undefined,
+) {
+  if (collection?.glossary_group) {
+    throw new ConflictException(
+      `The "${collection.code}" collection is a glossary group. ${GLOSSARY_LOCK_MESSAGE}`,
+    );
+  }
+}
+
 /** Internal ids, among `conceptIds`, of the concepts that belong to the glossary collection. */
 export async function glossaryConceptIds(
   manager: EntityManager,

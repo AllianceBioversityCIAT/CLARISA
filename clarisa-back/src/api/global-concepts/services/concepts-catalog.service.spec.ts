@@ -13,7 +13,10 @@ import { FakeManager, fakeDataSource } from '../utils/fake-manager.spec-helper';
 import { GcScheme } from '../entities/gc-scheme.entity';
 import { GcConcept, GcConceptStatus } from '../entities/gc-concept.entity';
 import { GcListValue } from '../entities/gc-list-value.entity';
-import { GcCollectionMember } from '../entities/gc-collection.entity';
+import {
+  GcCollection,
+  GcCollectionMember,
+} from '../entities/gc-collection.entity';
 
 describe('ConceptsCatalogService', () => {
   let db: FakeManager;
@@ -77,6 +80,32 @@ describe('ConceptsCatalogService', () => {
     await expect(
       service.updateCollection('concepts', 'core', { label: 'y' }),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('refuses to rename, fill or delete a glossary group made in the panel', async () => {
+    concept(concepts, 1, 'Outcome');
+    db.seed(GcCollection, {
+      scheme_id: concepts.id,
+      code: 'alliance-terms',
+      label: 'Alliance terms',
+      ordered: false,
+      glossary_group: true,
+      parent_id: null,
+    } as any);
+    await expect(
+      service.updateCollection('concepts', 'alliance-terms', { label: 'x' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    // A taxonomy concept put in a group would become a glossary term.
+    await expect(
+      service.setMembers('concepts', 'alliance-terms', { term_ids: [1] }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      service.deleteCollection('concepts', 'alliance-terms'),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(db.rows(GcCollection).map((c) => c.label)).toEqual([
+      'Alliance terms',
+    ]);
+    expect(db.rows(GcCollectionMember)).toHaveLength(0);
   });
 
   it('adds list values with an immutable slug and refuses duplicates', async () => {
