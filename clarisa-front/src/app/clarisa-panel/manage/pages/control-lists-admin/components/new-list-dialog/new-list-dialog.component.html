@@ -99,7 +99,7 @@
         [disabled]="saving">
         <!-- The acronym alone does not say what the role is: its description goes next to it. -->
         <ng-template pTemplate="selectedItem" let-owner>
-          <span class="dd-selected">{{ owner.acronym }}{{ owner.description ? ' · ' + owner.description : '' }}</span>
+          <span class="nl-owner-value">{{ owner.acronym }}{{ owner.description ? ' · ' + owner.description : '' }}</span>
         </ng-template>
         <ng-template pTemplate="item" let-owner>
           <span
