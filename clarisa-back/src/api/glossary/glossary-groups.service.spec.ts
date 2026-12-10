@@ -174,6 +174,7 @@ function world() {
     ),
   };
   const concepts = {
+    lockScheme: jest.fn(async () => scheme),
     loadLists: jest.fn(async () => {
       const lists = new Map<string, Map<string, string>>();
       for (const r of db.rows(GcListValue).filter((v) => v.is_active)) {
@@ -192,7 +193,7 @@ function world() {
     catalog as any,
     concepts as any,
   );
-  return { db, scheme, glossary, service, store, fields, catalog };
+  return { db, scheme, glossary, service, store, fields, catalog, concepts };
 }
 
 describe('GlossaryGroupsService', () => {
@@ -627,6 +628,142 @@ describe('GlossaryGroupsService', () => {
       } as any);
       const [g] = await service.listGroups();
       expect(g.term_count).toBe(1);
+    });
+  });
+
+  // Fable review 2026-12-10: findings 2, 4 and 6.
+  describe('concurrency, field creation and nulls', () => {
+    async function groupWithText() {
+      const w = world();
+      await w.service.createGroup({ label: 'Alliance terms' });
+      await w.service.addField('alliance-terms', {
+        create: { label: 'Owner unit', type: GcFieldType.TEXT },
+      });
+      return w;
+    }
+
+    /** lockScheme ran during `work`, before any store call of it. */
+    async function expectLockedFirst(
+      w: ReturnType<typeof world>,
+      work: () => Promise<unknown>,
+    ) {
+      const before = w.concepts.lockScheme.mock.calls.length;
+      const storeCalls = () =>
+        [w.store.allIn, w.store.byIdIn, w.store.saveIn, w.store.extraIn]
+          .flatMap((f) => f.mock.invocationCallOrder)
+          .sort((a, b) => a - b);
+      const storeBefore = storeCalls().length;
+      await work();
+      expect(w.concepts.lockScheme.mock.calls.length).toBe(before + 1);
+      expect(w.concepts.lockScheme).toHaveBeenLastCalledWith(
+        expect.anything(),
+        'meliaf-taxonomy',
+      );
+      const lockAt = w.concepts.lockScheme.mock.invocationCallOrder.at(-1)!;
+      const firstStore = storeCalls().slice(storeBefore)[0];
+      if (firstStore !== undefined) expect(lockAt).toBeLessThan(firstStore);
+    }
+
+    it('locks the scheme first in every write (no duplicate on a double submit)', async () => {
+      const w = await groupWithText();
+      await expectLockedFirst(w, () =>
+        w.service.createGroup({ label: 'Second group' }),
+      );
+      await expectLockedFirst(w, () =>
+        w.service.addField('second-group', { field_code: 'owner_unit' }),
+      );
+      let id = 0;
+      await expectLockedFirst(w, async () => {
+        id = (
+          await w.service.createTerm(
+            'alliance-terms',
+            { term: 'Water security', definition: 'D' },
+            user,
+          )
+        ).id;
+      });
+      await expectLockedFirst(w, () =>
+        w.service.updateTerm('alliance-terms', id, { definition: 'E' }, user),
+      );
+      await expectLockedFirst(w, () =>
+        w.service.setTermExtra('alliance-terms', id, { owner_unit: 'A' }, user),
+      );
+    });
+
+    it('answers 409, not 500, when the unique key refuses a write', async () => {
+      const w = await groupWithText();
+      const dup = Object.assign(new Error('Duplicate entry'), {
+        code: 'ER_DUP_ENTRY',
+        errno: 1062,
+      });
+      w.store.saveIn.mockRejectedValueOnce(dup);
+      await expect(
+        w.service.createTerm(
+          'alliance-terms',
+          { term: 'Water security', definition: 'D' },
+          user,
+        ),
+      ).rejects.toThrow(ConflictException);
+      const wrapped = Object.assign(new Error('QueryFailedError'), {
+        driverError: { code: 'ER_DUP_ENTRY', errno: 1062 },
+      });
+      jest.spyOn(w.db, 'save').mockRejectedValueOnce(wrapped as never);
+      await expect(
+        w.service.createGroup({ label: 'Third group' }),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('checks the field code before writing any list value', async () => {
+      const w = await groupWithText();
+      await expect(
+        w.service.addField('alliance-terms', {
+          create: {
+            label: 'Owner unit',
+            type: GcFieldType.LIST,
+            options: ['North', 'South'],
+          },
+        }),
+      ).rejects.toThrow(ConflictException);
+      expect(w.catalog.addListValue).not.toHaveBeenCalled();
+    });
+
+    it('dedupes options by their stored value, so the list is never half written', async () => {
+      const w = world();
+      await w.service.createGroup({ label: 'Alliance terms' });
+      await w.service.addField('alliance-terms', {
+        create: {
+          label: 'Stage',
+          type: GcFieldType.LIST,
+          options: ['In review', 'In-review', 'Done'],
+        },
+      });
+      expect(w.catalog.addListValue).toHaveBeenCalledTimes(2);
+      expect(
+        w.catalog.addListValue.mock.calls.map((c: any[]) => c[1].label),
+      ).toEqual(['In review', 'Done']);
+    });
+
+    it('treats null like an absent value: no 500, no silent deactivation', async () => {
+      const w = await groupWithText();
+      const t = await w.service.createTerm(
+        'alliance-terms',
+        { term: 'Water security', definition: 'D', portfolio_ids: null } as any,
+        user,
+      );
+      const out = await w.service.updateTerm(
+        'alliance-terms',
+        t.id,
+        {
+          definition: null,
+          is_active: null,
+          portfolio_ids: null,
+          source: null,
+          extra: null,
+        } as any,
+        user,
+      );
+      expect(out.is_active).toBe(true);
+      expect(out.definition).toBe('D');
     });
   });
 });

@@ -21,7 +21,10 @@ import {
 import { GcListValue } from '../global-concepts/entities/gc-list-value.entity';
 import { GcScheme } from '../global-concepts/entities/gc-scheme.entity';
 import { ConceptsFieldsService } from '../global-concepts/services/concepts-fields.service';
-import { ConceptsCatalogService } from '../global-concepts/services/concepts-catalog.service';
+import {
+  ConceptsCatalogService,
+  toListValue,
+} from '../global-concepts/services/concepts-catalog.service';
 import { ConceptsAdminService } from '../global-concepts/services/concepts-admin.service';
 import {
   FIELD_CODE,
@@ -104,6 +107,34 @@ export class GlossaryGroupsService {
         `The scheme ${DEFAULT_SCHEME_CODE} does not exist`,
       );
     return scheme;
+  }
+
+  /**
+   * The scheme row, locked for this transaction (`SELECT … FOR UPDATE`).
+   * Every write takes it first, so two submits of the same form run one after
+   * the other: the second sees the first's term, group or link and answers
+   * 409 instead of writing a duplicate (Fable review 2026-12-10).
+   */
+  private lockedScheme(manager: EntityManager): Promise<GcScheme> {
+    return this._concepts.lockScheme(manager, DEFAULT_SCHEME_CODE);
+  }
+
+  /** Runs a write transaction; a unique-key refusal becomes 409, never 500. */
+  private write<T>(work: (manager: EntityManager) => Promise<T>): Promise<T> {
+    return this._dataSource.transaction(work).catch((err: unknown) => {
+      const e = err as {
+        code?: string;
+        errno?: number;
+        driverError?: { code?: string; errno?: number };
+      };
+      const code = e?.code ?? e?.driverError?.code;
+      const errno = e?.errno ?? e?.driverError?.errno;
+      if (code === 'ER_DUP_ENTRY' || errno === 1062)
+        throw new ConflictException(
+          'That record already exists (it was probably just saved)',
+        );
+      throw err;
+    });
   }
 
   private async groupsOf(
@@ -306,8 +337,8 @@ export class GlossaryGroupsService {
   async createGroup(dto: CreateGlossaryGroupDto): Promise<GlossaryGroupDto> {
     const label = norm(dto.label);
     if (!label) throw new BadRequestException('The group name is required');
-    return this._dataSource.transaction(async (manager) => {
-      const scheme = await this.scheme(manager);
+    return this.write(async (manager) => {
+      const scheme = await this.lockedScheme(manager);
       const groups = await this.groupsOf(manager, scheme);
       const code = slug(label, '-');
       if (!GROUP_CODE.test(code))
@@ -419,15 +450,32 @@ export class GlossaryGroupsService {
       );
     if (isReservedExtraKey(code))
       throw new BadRequestException(`"${code}" is a reserved name`);
+    // Checked before any list value is written: a clash found later by
+    // ConceptsFieldsService.create would leave an orphan list behind.
+    {
+      const manager = this._dataSource.manager;
+      const scheme = await this.scheme(manager);
+      const clash = await manager.findOne(GcField, {
+        where: { scheme_id: scheme.id, code },
+      });
+      if (clash)
+        throw new ConflictException(
+          `The field "${code}" already exists${Number(clash.is_active) ? ': add it as an existing field' : ' (inactive)'}`,
+        );
+    }
     let listCode: string | undefined;
     if (LIST_TYPES.includes(dto.type)) {
-      // First spelling wins; blanks and case-insensitive repeats are dropped.
+      // First spelling wins. Repeats are judged by the value the catalog
+      // stores (`toListValue`: "In review" and "In-review" are one value), so
+      // the loop below never stops halfway on a clash; labels that give no
+      // value are dropped.
       const seen = new Set<string>();
       const options = (dto.options ?? [])
         .map((o) => norm(o))
         .filter((o) => {
-          if (!o || seen.has(o.toLowerCase())) return false;
-          seen.add(o.toLowerCase());
+          const value = o ? toListValue(o) : '';
+          if (!value || seen.has(value)) return false;
+          seen.add(value);
           return true;
         });
       if (options.length && dto.list_code)
@@ -486,8 +534,8 @@ export class GlossaryGroupsService {
     const required = dto.create
       ? dto.create.required === true
       : dto.required === true;
-    return this._dataSource.transaction(async (manager) => {
-      const scheme = await this.scheme(manager);
+    return this.write(async (manager) => {
+      const scheme = await this.lockedScheme(manager);
       const { group, groups } = await this.groupByCode(manager, scheme, code);
       const field = await manager.findOne(GcField, {
         where: { scheme_id: scheme.id, code: fieldCode },
@@ -783,15 +831,15 @@ export class GlossaryGroupsService {
     if (!title) throw new BadRequestException('The term is required');
     if (!definition)
       throw new BadRequestException('The definition is required');
-    return this._dataSource.transaction(async (manager) => {
-      const scheme = await this.scheme(manager);
+    return this.write(async (manager) => {
+      const scheme = await this.lockedScheme(manager);
       const { group, groups } = await this.groupByCode(manager, scheme, code);
       this.refuseDefault(group);
       const fields = await this.effectiveFields(manager, scheme, groups, group);
       const portfolios = await this.checkPortfolios(
         manager,
         fields,
-        dto.portfolio_ids,
+        dto.portfolio_ids ?? undefined,
         true,
       );
       const extra = mergeExtra(
@@ -841,8 +889,11 @@ export class GlossaryGroupsService {
     dto: UpdateGroupTermDto,
     user: UserData,
   ): Promise<GroupTermDto> {
-    return this._dataSource.transaction(async (manager) => {
-      const scheme = await this.scheme(manager);
+    // `null` means "not sent", like an absent key: class-validator lets it
+    // through @IsOptional, and it must never clear a required value nor
+    // deactivate the term (Fable review 2026-12-10).
+    return this.write(async (manager) => {
+      const scheme = await this.lockedScheme(manager);
       const { group, groups } = await this.groupByCode(manager, scheme, code);
       this.refuseDefault(group);
       const g = await this._store.byIdIn(group.code, id, manager);
@@ -854,31 +905,31 @@ export class GlossaryGroupsService {
       const portfolios = await this.checkPortfolios(
         manager,
         fields,
-        dto.portfolio_ids,
+        dto.portfolio_ids ?? undefined,
         false,
       );
-      if (dto.term !== undefined) {
+      if (dto.term != null) {
         const title = norm(dto.term);
         if (!title) throw new BadRequestException('The term cannot be empty');
         await this.assertTitleFree(manager, group.code, title, id);
         g.title = title;
       }
-      if (dto.definition !== undefined) {
+      if (dto.definition != null) {
         if (!dto.definition.trim())
           throw new BadRequestException('The definition cannot be empty');
         g.definition = dto.definition.trim();
       }
-      if (dto.source !== undefined) g.source = this.text(dto.source);
-      if (dto.source_url !== undefined) g.sourceUrl = this.text(dto.source_url);
-      if (dto.reference_date !== undefined)
+      if (dto.source != null) g.source = this.text(dto.source);
+      if (dto.source_url != null) g.sourceUrl = this.text(dto.source_url);
+      if (dto.reference_date != null)
         g.referenceDate = this.text(dto.reference_date);
-      if (dto.alternative_labels !== undefined)
+      if (dto.alternative_labels != null)
         g.alternative_labels = this.labels(dto.alternative_labels, g.title);
-      if (dto.is_active !== undefined)
-        g.auditableFields.is_active = dto.is_active;
+      if (dto.is_active != null)
+        g.auditableFields.is_active = dto.is_active === true;
       g.auditableFields.updated_by = user?.userId;
       await this._store.saveIn(group.code, g, manager, user);
-      if (dto.extra !== undefined) {
+      if (dto.extra != null) {
         const current =
           (await this._store.extraIn(group.code, id, manager)) ?? {};
         const next = mergeExtra(
@@ -913,8 +964,8 @@ export class GlossaryGroupsService {
     extra: Record<string, unknown>,
     user: UserData,
   ): Promise<GroupTermDto> {
-    return this._dataSource.transaction(async (manager) => {
-      const scheme = await this.scheme(manager);
+    return this.write(async (manager) => {
+      const scheme = await this.lockedScheme(manager);
       const { group, groups } = await this.groupByCode(manager, scheme, code);
       const g = await this._store.byIdIn(group.code, id, manager);
       if (!g)
