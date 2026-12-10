@@ -178,6 +178,8 @@ describe('the dialogs as drawn', () => {
       await settle(f);
       // One piece of text, exactly as shown: split in two elements the space before «·» was lost in the label (2026-12-10).
       expect((q(f, '.p-dropdown-label .nl-owner-value') as HTMLElement | null)?.textContent).toBe('GL · Glossary');
+      // The box that grows with it (new-list-dialog.component.scss): the form's fixed 40 px clipped the second line at 200 %.
+      expect(q(f, '.p-dropdown.nl-owner-dd .nl-owner-value')).toBeTruthy();
     });
 
     it('with one role there is no tag, and no label pointing at nothing', async () => {
