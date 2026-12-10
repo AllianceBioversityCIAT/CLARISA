@@ -1471,6 +1471,13 @@ describe('deleting a list takes its options lists along (2026-12-10)', () => {
     expect(dialog.visible).toBe(false);
   });
 
+  it('ends the reason with a full stop before «Delete it on its own»', async () => {
+    const { add } = await deleteWith({ deleted: true, also: [], left: [{ name: 'Crop kinds', reason: 'The database refused it' }] });
+    expect(add).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: '"Crop kinds" could not be deleted with it: The database refused it. Delete it on its own.' })
+    );
+  });
+
   it('keeps the old message when the answer brings nothing else (a back from before)', async () => {
     const { add } = await deleteWith({ deleted: true });
     expect(add).toHaveBeenCalledTimes(1);

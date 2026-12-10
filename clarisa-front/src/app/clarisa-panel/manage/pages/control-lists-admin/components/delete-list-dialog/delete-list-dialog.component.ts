@@ -90,7 +90,7 @@ export class DeleteListDialogComponent extends WriteDialogBase<ListDeleteResult>
       this.toast.add({
         severity: 'warn',
         summary: 'Options list not deleted',
-        detail: `"${l.name}" could not be deleted with it: ${l.reason} Delete it on its own.`,
+        detail: `"${l.name}" could not be deleted with it: ${sentence(l.reason)} Delete it on its own.`,
         life: 10000
       });
     }
@@ -100,4 +100,10 @@ export class DeleteListDialogComponent extends WriteDialogBase<ListDeleteResult>
 /** "A", "A and B", "A, B and C". */
 function and(items: string[]): string {
   return items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+/** The reason as a sentence: it ends with a full stop before the next one. */
+function sentence(text: string): string {
+  const t = (text ?? '').trim();
+  return /[.!?]$/.test(t) ? t : `${t}.`;
 }
