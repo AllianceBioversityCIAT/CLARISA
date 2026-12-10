@@ -178,6 +178,12 @@
                   <dd [class.cell-muted]="!key.allowed_ips?.length">{{ key.allowed_ips?.length ? key.allowed_ips.join(', ') : 'Any' }}</dd>
                 </div>
                 <div>
+                  <dt>Allowed endpoints</dt>
+                  <dd [class.cell-muted]="!key.allowed_endpoints?.length">
+                    {{ key.allowed_endpoints?.length ? key.allowed_endpoints.join(', ') : 'None' }}
+                  </dd>
+                </div>
+                <div>
                   <dt>Expires</dt>
                   <dd [class.cell-muted]="!key.expires_at">{{ key.expires_at ? formatDate(key.expires_at) : 'Never' }}</dd>
                 </div>
@@ -392,6 +398,21 @@
         </ng-template>
       </p-multiSelect>
       <small class="field-hint">Permissions for CLARISA APIs and microservice capabilities — not MIS identifiers.</small>
+    </div>
+
+    <div class="field">
+      <label for="keyEndpoints">Allowed endpoints <span class="tag-opt">Optional</span></label>
+      <textarea
+        id="keyEndpoints"
+        pInputTextarea
+        formControlName="allowedEndpointsText"
+        rows="3"
+        class="w-full"
+        placeholder="/api/qa/results&#10;/api/qa/results/intake"></textarea>
+      <small class="field-hint"
+        >Routes of the calling service this key may use, one per line (exact match: /api/qa/results does not cover /api/qa/results/intake). Empty
+        means none.</small
+      >
     </div>
 
     <div class="admin-form__grid">

@@ -35,6 +35,7 @@ describe('ApiKeysPanelComponent', () => {
     environment: 'PROD',
     scopes: ['institutions:read'],
     allowed_ips: ['10.0.0.1'],
+    allowed_endpoints: ['/api/qa/results', '/api/qa/results/intake'],
     usage_count: 12,
     is_active: true,
     expires_at: '2030-01-01T00:00:00.000Z',
@@ -179,6 +180,39 @@ describe('ApiKeysPanelComponent', () => {
     expect(component.createdSecret).toBe('cl_prod_secret');
   });
 
+  it('creates with allowed endpoints split by lines and commas', () => {
+    manageApiMock.createApiKey.mockReturnValue(of({ response: { key: 'cl_prod_secret' } }));
+    component.openCreate();
+    component.form.patchValue({
+      name: 'PRMS',
+      environment: 'PROD',
+      allowedEndpointsText: '/api/qa/results\n /api/qa/results/intake, /api/qa/catalog\n'
+    });
+
+    component.submit();
+
+    expect(manageApiMock.createApiKey).toHaveBeenCalledWith({
+      name: 'PRMS',
+      environment: 'PROD',
+      allowed_endpoints: ['/api/qa/results', '/api/qa/results/intake', '/api/qa/catalog']
+    });
+  });
+
+  it('edits allowed endpoints from the loaded value', () => {
+    manageApiMock.updateApiKey.mockReturnValue(of({}));
+    component.openEdit(key());
+    component.form.patchValue({ allowedEndpointsText: '/api/qa/catalog' });
+
+    component.submit();
+
+    expect(manageApiMock.updateApiKey.mock.calls[0][1].allowed_endpoints).toEqual(['/api/qa/catalog']);
+  });
+
+  it('opens edit with an empty endpoints field when the key has none', () => {
+    component.openEdit(key({ allowed_endpoints: undefined }));
+    expect(component.form.get('allowedEndpointsText')?.value).toBe('');
+  });
+
   it('edits with every field present, cleared ones as null, and the environment locked', () => {
     manageApiMock.updateApiKey.mockReturnValue(of({}));
     component.openEdit(key());
@@ -187,8 +221,9 @@ describe('ApiKeysPanelComponent', () => {
     expect(component.form.get('environment')?.disabled).toBe(true);
     expect(component.form.get('description')?.value).toBe('PRMS back end');
     expect(component.form.get('allowedIpsText')?.value).toBe('10.0.0.1');
+    expect(component.form.get('allowedEndpointsText')?.value).toBe('/api/qa/results\n/api/qa/results/intake');
 
-    component.form.patchValue({ description: '', mis_id: null, allowedIpsText: '', expires_at: null, scopes: [] });
+    component.form.patchValue({ description: '', mis_id: null, allowedIpsText: '', allowedEndpointsText: '', expires_at: null, scopes: [] });
     component.submit();
 
     expect(manageApiMock.updateApiKey).toHaveBeenCalledWith(7, {
@@ -197,6 +232,7 @@ describe('ApiKeysPanelComponent', () => {
       mis_id: null,
       scopes: [],
       allowed_ips: [],
+      allowed_endpoints: [],
       expires_at: null
     });
     expect(component.dialogVisible).toBe(false);

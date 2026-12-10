@@ -8,6 +8,9 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { versionExtractor } from './shared/interfaces/version-extractor';
 import { AppConfig } from './shared/utils/app-config';
 import { filterPublicPaths } from './shared/swagger/public-openapi';
+import { getGuardsByPath } from './shared/swagger/route-guards';
+import { routes } from './routes';
+import { PublicOpenApiHolder } from './shared/swagger/public-openapi.holder';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -94,7 +97,12 @@ function configurePublicOpenApi(app: INestApplication): void {
   // Exponer SOLO los endpoints publicos (control lists, GET de lectura).
   // El resto del API (escritura, auth, admin) NO se documenta, aunque siga
   // existiendo y protegido por sus guards. Ver shared/swagger/public-endpoints.
-  const publicPaths = filterPublicPaths(swaggerDocument.paths);
+  // Each published GET also says whether it needs a token, read from the
+  // guards the code declares on it (CLR-17).
+  const publicPaths = filterPublicPaths(
+    swaggerDocument.paths,
+    getGuardsByPath(routes),
+  );
   swaggerDocument.paths = publicPaths;
 
   // Podar components.schemas a SOLO los DTOs referenciados (transitivamente)
@@ -128,6 +136,9 @@ function configurePublicOpenApi(app: INestApplication): void {
     }
     swaggerDocument.components.schemas = prunedSchemas as never;
   }
+
+  // The MCP endpoint discovery reads this same document (no second list).
+  app.get(PublicOpenApiHolder).set(swaggerDocument);
 
   SwaggerModule.setup('api-docs', app, swaggerDocument, {
     jsonDocumentUrl: 'api-docs-json',

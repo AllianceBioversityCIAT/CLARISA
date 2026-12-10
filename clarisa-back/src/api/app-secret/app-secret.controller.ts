@@ -36,11 +36,13 @@ export class AppSecretController {
     return this.appSecretService.validateAppSecret(validateAppSecret);
   }
 
+  @UseGuards(JwtAuthGuard)
   @Get()
   findAll(@Query('show') show: FindAllOptions) {
     return this.appSecretService.findAll(show);
   }
 
+  @UseGuards(JwtAuthGuard)
   @Get('get/:id')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.appSecretService.findOne(+id);
