@@ -20,7 +20,6 @@
       optionLabel="label"
       optionValue="code"
       [options]="groups"
-      [loading]="groupsLoading"
       [disabled]="!groups.length"
       [(ngModel)]="selectedGroupCode"
       [placeholder]="groupsLoading ? 'Loading groups…' : 'No groups available'"
