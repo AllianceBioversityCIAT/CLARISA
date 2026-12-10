@@ -319,6 +319,11 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
     this.isDefaultGroup = this.currentGroup ? this.currentGroup.is_default : this.selectedGroupCode === DEFAULT_GROUP_CODE;
     this.showPortfolios = this.currentGroup ? hasPortfoliosField(this.currentGroup.fields) : this.isDefaultGroup;
     this.dynamicFields = dynamicFieldsOf(this.currentGroup?.fields);
+    // Controls follow the fields in the same step, so the form never draws a field it has no control for.
+    // An open dialog keeps the values being typed; opening one rebuilds them anyway.
+    if (!this.dialogVisible) {
+      this.resetExtra(null);
+    }
   }
 
   onGroupChange(): void {

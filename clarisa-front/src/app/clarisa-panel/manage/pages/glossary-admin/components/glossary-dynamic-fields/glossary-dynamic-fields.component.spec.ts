@@ -68,4 +68,23 @@ describe('GlossaryDynamicFieldsComponent', () => {
     const el = render([]);
     expect(el.querySelector('.dynamic-fields')).toBeNull();
   });
+
+  // clarisatest 2026-12-10: switching group drew the new group's fields while the form still held the old
+  // controls; formControlName crashed on a missing control (`_rawValidators` of null) and the dropdown showed
+  // a choice the form never received. A field without its control is not drawn until the control exists.
+  it('does not break when the fields arrive before their controls, and binds once the group has them', () => {
+    const crop = field('crop', 'list', { label: 'Crop', options: [{ value: 'root', label: 'Root' }] });
+    fixture = TestBed.createComponent(GlossaryDynamicFieldsComponent);
+    fixture.componentInstance.group = buildExtraGroup(fb, [], null);
+    fixture.componentInstance.fields = [crop];
+    expect(() => fixture.detectChanges()).not.toThrow();
+    expect((fixture.nativeElement as HTMLElement).querySelector('p-dropdown')).toBeNull();
+
+    const group = buildExtraGroup(fb, [crop], null);
+    fixture.componentInstance.group = group;
+    fixture.detectChanges();
+    const host = (fixture.nativeElement as HTMLElement).querySelector('p-dropdown') as HTMLElement;
+    expect(host).not.toBeNull();
+    expect(host.className).toContain('ng-pristine');
+  });
 });
