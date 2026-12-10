@@ -36,12 +36,15 @@
 
 .cl-variants {
   display: grid;
+  /* Rows may be narrower than their buttons: at 200 % zoom on a phone they wrap instead of pushing the card out. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
 
   li {
+    min-width: 0;
     padding: 12px 0;
     border-bottom: 1px solid var(--cl-line);
   }
@@ -60,6 +63,7 @@
 
 .cl-variants__actions {
   display: flex;
+  flex-wrap: wrap;
   flex-shrink: 0;
   gap: 8px;
 }
