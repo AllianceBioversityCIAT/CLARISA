@@ -51,6 +51,8 @@ export interface ListRow {
   owner_role_id: number;
   table_name: string;
   status: 'draft' | 'published';
+  /** The field this options list was created with; deleting that field's list takes it along (`cascade.ts`). */
+  origin_field_id?: number | null;
 }
 
 export interface FieldRow {

@@ -27,6 +27,7 @@ import * as net from 'net';
 import request from 'supertest';
 import { DataSource, QueryRunner } from 'typeorm';
 import { AddControlListsCatalog1794200000000 } from '../../migrations/1794200000000-AddControlListsCatalog';
+import { AddOriginFieldToControlLists1796916184000 } from '../../migrations/1796916184000-AddOriginFieldToControlLists';
 import {
   CONTROL_LISTS_PROVIDERS,
   ControlListsReconciler,
@@ -405,13 +406,21 @@ describeIf('control lists engine, real MySQL', () => {
 
   it('migration: up runs twice without duplicating anything', async () => {
     const m = new AddControlListsCatalog1794200000000();
+    const origin = new AddOriginFieldToControlLists1796916184000();
     for (let i = 0; i < 2; i++) {
       const qr = root.createQueryRunner();
       await qr.connect();
       await qr.query(`USE ${MAIN}`);
       await m.up(qr);
+      await origin.up(qr);
       await qr.release();
     }
+    expect(
+      await sql(
+        `SELECT COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'cl_lists' AND COLUMN_NAME = 'origin_field_id'`,
+        [MAIN],
+      ),
+    ).toHaveLength(1);
     const perms = await sql(
       `SELECT name FROM ${MAIN}.permissions WHERE module = 'Control lists' ORDER BY name`,
     );
@@ -1488,6 +1497,132 @@ describeIf('control lists engine, real MySQL', () => {
         ),
       ).toBe(1);
     });
+
+    describe('deleting the parent takes its options list along (2026-12-10)', () => {
+      const origin = async (code: string) =>
+        (
+          await sql(
+            `SELECT origin_field_id AS o FROM ${MAIN}.cl_lists WHERE code = ?`,
+            [code],
+          )
+        )[0]?.o ?? null;
+      const byCode = async (code: string) =>
+        (await admin('get', 'schema/lists')).body.find(
+          (l: any) => l.code === code,
+        );
+
+      it('marks the options list with the field it was created with', async () => {
+        const parent = await newParent('casc_mark_parent', false);
+        optionLists.push('casc_mark_kinds');
+        const r = await admin(
+          'post',
+          `schema/lists/${parent}/fields`,
+          relationBody('casc_mark_kinds', ['Red', 'Green']),
+        );
+        expect([r.status, r.body?.message]).toEqual([201, undefined]);
+        expect(String(await origin('casc_mark_kinds'))).toBe(String(r.body.id));
+      });
+
+      it('a free options list goes with the parent, and the dialog says so before', async () => {
+        const parent = await createList('casc_free_parent', nameField, true);
+        const r = await admin(
+          'post',
+          `schema/lists/${parent}/fields`,
+          relationBody('casc_free_kinds', ['Red', 'Green', 'Blue']),
+        );
+        expect([r.status, r.body?.message]).toEqual([201, undefined]);
+
+        const impact = await admin(
+          'get',
+          `schema/lists/${parent}/delete-impact`,
+        );
+        expect(impact.body.also).toEqual([
+          {
+            id: r.body.options_list.id,
+            code: 'casc_free_kinds',
+            name: 'casc free kinds',
+            rows: 3,
+          },
+        ]);
+        expect(impact.body.message).toContain(
+          'It also deletes the options list "casc free kinds" (3 records), created with one of its fields.',
+        );
+
+        const del = await admin('delete', `schema/lists/${parent}`);
+        expect([
+          del.status,
+          del.body.also.map((l: any) => l.code),
+          del.body.left,
+        ]).toEqual([200, ['casc_free_kinds'], []]);
+        expect(await tableExists('cl_casc_free_parent')).toBe(false);
+        expect(await tableExists('cl_casc_free_kinds')).toBe(false);
+        expect(await byCode('casc_free_kinds')).toBeUndefined();
+        expect((await pub('casc_free_kinds')).status).toBe(404);
+      });
+
+      it('one that another list also uses stays, as a list of its own', async () => {
+        const parent = await createList('casc_shared_parent', nameField, true);
+        optionLists.push('casc_shared_kinds');
+        const r = await admin(
+          'post',
+          `schema/lists/${parent}/fields`,
+          relationBody('casc_shared_kinds', ['Red']),
+        );
+        expect([r.status, r.body?.message]).toEqual([201, undefined]);
+        const other = await newParent('casc_shared_other', true);
+        const use = await admin('post', `schema/lists/${other}/fields`, {
+          code: 'kind',
+          label: 'Kind',
+          type: 'relation',
+          relation_list_id: r.body.options_list.id,
+        });
+        expect([use.status, use.body?.message]).toEqual([201, undefined]);
+
+        const impact = await admin(
+          'get',
+          `schema/lists/${parent}/delete-impact`,
+        );
+        expect([impact.body.also, impact.body.kept]).toEqual([
+          [],
+          [{ name: 'casc shared kinds', by: ['casc shared other'] }],
+        ]);
+        expect(impact.body.message).toContain(
+          'The options list "casc shared kinds" stays, because "casc shared other" also uses it.',
+        );
+
+        const del = await admin('delete', `schema/lists/${parent}`);
+        expect([del.status, del.body.also]).toEqual([200, []]);
+        expect(await tableExists('cl_casc_shared_kinds')).toBe(true);
+        // Its field is gone: the options list is now a list of its own.
+        expect(await origin('casc_shared_kinds')).toBeNull();
+      });
+
+      it('a list chosen with «Use an existing list» is never taken along', async () => {
+        optionLists.push('casc_reused_kinds');
+        const kinds = await createList('casc_reused_kinds', nameField, true);
+        const parent = await createList(
+          'casc_reused_parent',
+          [
+            ...nameField,
+            {
+              code: 'kind',
+              label: 'Kind',
+              type: 'relation',
+              relation_list_id: kinds,
+            },
+          ],
+          true,
+        );
+        expect(await origin('casc_reused_kinds')).toBeNull();
+        expect(
+          (await admin('get', `schema/lists/${parent}/delete-impact`)).body
+            .also,
+        ).toEqual([]);
+        const del = await admin('delete', `schema/lists/${parent}`);
+        expect([del.status, del.body.also]).toEqual([200, []]);
+        expect(await tableExists('cl_casc_reused_kinds')).toBe(true);
+      });
+    });
   });
 
   describe('editing a list', () => {
@@ -2508,6 +2643,8 @@ describeIf('control lists engine, real MySQL', () => {
           );
           expect([l.code, r.status]).toEqual([l.code, 200]);
         }
+        // Newest first, as TypeORM reverts: the origin key points to cl_fields.
+        await new AddOriginFieldToControlLists1796916184000().down(qr);
         await m.down(qr);
         expect(await sql(`SHOW TABLES FROM ${MAIN} LIKE 'cl\\_%'`)).toEqual([]);
         expect(

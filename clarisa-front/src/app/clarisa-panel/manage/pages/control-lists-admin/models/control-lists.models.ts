@@ -113,6 +113,19 @@ export interface ListDeleteImpact {
   rows: number;
   dependents: string[];
   message: string;
+  /** Options lists created with its fields that go with it (2026-12-10). Absent on a back from before. */
+  also?: { id: number; code: string; name: string; rows: number }[];
+  /** Options lists created with its fields that stay, because another list uses them. */
+  kept?: { name: string; by: string[] }[];
+}
+
+/** What deleting a list answers. `also` and `left` are absent on a back from before 2026-12-10. */
+export interface ListDeleteResult {
+  deleted: boolean;
+  /** Options lists deleted with it. */
+  also?: { id: number; code: string; name: string }[];
+  /** Options lists that should have gone with it and could not: the list itself was deleted. */
+  left?: { name: string; reason: string }[];
 }
 
 /** A record of a list: `id`, one key per field code, `is_active`. */

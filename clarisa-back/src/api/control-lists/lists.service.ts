@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
@@ -13,6 +14,14 @@ import {
   ListRow,
   SchemaLock,
 } from './engine/engine.service';
+import {
+  BornList,
+  CascadePlan,
+  ListUser,
+  cascadeMessage,
+  leftReason,
+  planCascade,
+} from './cascade';
 import {
   FIELD_TYPES,
   FieldType,
@@ -147,6 +156,8 @@ function flag(v: unknown, name: string): boolean | undefined {
  * change (review 2026-11-13 §8, conditions 1 and 2).
  */
 export class ListsService {
+  private readonly logger = new Logger('ControlLists');
+
   constructor(
     private readonly main: DataSource,
     private readonly engine: EngineService,
@@ -874,6 +885,12 @@ export class ListsService {
       const field =
         mine ??
         (await this.addFieldIn(lock, parent.id, spec, options.id, actor, rid));
+      // f. The list was created with this field: deleting the parent list
+      // takes it along (`cascade.ts`). A retry finds the mark already there.
+      await this.main.query(
+        'UPDATE cl_lists SET origin_field_id = ? WHERE id = ? AND origin_field_id IS NULL',
+        [field.id, options.id],
+      );
       return {
         ...field,
         options_list: {
@@ -1320,27 +1337,116 @@ export class ListsService {
     return { ...(await this.find(listId)), sql: op.sql };
   }
 
+  /**
+   * Deletes the list and, after it, the options lists created with its fields
+   * that no other list uses (`cascade.ts`, decision of 2026-12-10). The list
+   * itself is what was asked: if one of the options lists then fails, the
+   * answer still says it was deleted and names, in `left`, what stayed.
+   */
   async deleteList(listId: number, actor: Actor, requestId?: string) {
     return this.engine.withSchemaLock(async (lock) => {
       const list = await this.settledList(lock, listId, actor);
       await this.assertNoDependents(list);
-      if (list.status === 'published') {
-        await this.engine.runDdl(lock, {
-          kind: 'delete_list',
-          sql: this.engine.buildDropTable(list),
-          listId,
-          requestId,
-          userId: actor.userId,
-          intent: { kind: 'delete_list', listId, table: list.table_name },
-        });
-      } else {
-        await this.main.transaction(async (m) => {
-          await m.query('DELETE FROM cl_fields WHERE list_id = ?', [listId]);
-          await m.query('DELETE FROM cl_lists WHERE id = ?', [listId]);
+      // Read BEFORE the drop: removing its fields clears the mark
+      // (`ON DELETE SET NULL`) on the lists created with them.
+      const plan = await this.cascadeOf(list);
+      await this.dropListIn(lock, list, actor, requestId);
+
+      const also: OptionsListInfo[] = [];
+      const left: { name: string; reason: string }[] = [];
+      for (const b of plan.going) {
+        try {
+          await this.engine.settleList(lock, b.id);
+          await this.dropListIn(lock, await this.find(b.id), actor);
+          also.push({ id: b.id, code: b.code, name: b.name });
+        } catch (e) {
+          this.logger.warn(
+            `[delete_list] "${list.name}" deleted, its options list "${b.name}" stayed · ${e?.message ?? e}`,
+          );
+          left.push({ name: b.name, reason: leftReason(e) });
+        }
+      }
+      return { deleted: true, also, left };
+    });
+  }
+
+  /** Drops one list: its table through the log when published, its catalog rows only when draft. */
+  private async dropListIn(
+    lock: SchemaLock,
+    list: ListRow,
+    actor: Actor,
+    requestId?: string,
+  ): Promise<void> {
+    const listId = Number(list.id);
+    if (list.status === 'published') {
+      await this.engine.runDdl(lock, {
+        kind: 'delete_list',
+        sql: this.engine.buildDropTable(list),
+        listId,
+        requestId,
+        userId: actor.userId,
+        intent: { kind: 'delete_list', listId, table: list.table_name },
+      });
+    } else {
+      await this.main.transaction(async (m) => {
+        await m.query('DELETE FROM cl_fields WHERE list_id = ?', [listId]);
+        await m.query('DELETE FROM cl_lists WHERE id = ?', [listId]);
+      });
+    }
+  }
+
+  /**
+   * The options lists created with this list's fields, and with theirs in
+   * turn, and the lists that point to each one: `planCascade` decides what
+   * goes. Same owner role only: a delete never reaches another role's list.
+   */
+  private async cascadeOf(root: ListRow): Promise<CascadePlan> {
+    const rootId = Number(root.id);
+    const born: BornList[] = [];
+    const seen = new Set<number>([rootId]);
+    let frontier = [rootId];
+    while (frontier.length) {
+      const rows: any[] = await this.main.query(
+        `SELECT l.id, l.code, l.name, l.status, l.table_name, f.list_id AS from_list_id
+           FROM cl_lists l JOIN cl_fields f ON f.id = l.origin_field_id
+          WHERE f.list_id IN (${frontier.map(() => '?').join(',')}) AND l.owner_role_id = ?
+          ORDER BY l.id`,
+        [...frontier, root.owner_role_id],
+      );
+      frontier = [];
+      for (const r of rows) {
+        const id = Number(r.id);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        frontier.push(id);
+        born.push({
+          id,
+          code: r.code,
+          name: r.name,
+          status: r.status,
+          table_name: r.table_name,
+          from_list_id: Number(r.from_list_id),
         });
       }
-      return { deleted: true };
-    });
+    }
+    if (!born.length) return { going: [], kept: [] };
+
+    const ids = born.map((b) => b.id);
+    const uses: any[] = await this.main.query(
+      `SELECT DISTINCT f.relation_list_id AS target, l.id, l.name
+         FROM cl_fields f JOIN cl_lists l ON l.id = f.list_id
+        WHERE f.relation_list_id IN (${ids.map(() => '?').join(',')})`,
+      ids,
+    );
+    const users = new Map<number, ListUser[]>();
+    for (const u of uses) {
+      const target = Number(u.target);
+      users.set(target, [
+        ...(users.get(target) ?? []),
+        { id: Number(u.id), name: u.name },
+      ]);
+    }
+    return planCascade(rootId, born, users);
   }
 
   private async assertNoDependents(list: ListRow): Promise<void> {
@@ -1359,14 +1465,35 @@ export class ListsService {
         ? await this.engine.countRows(list.table_name)
         : 0;
     const dependents = await this.engine.dependents(listId);
+    // A list that cannot be deleted takes nothing along.
+    const plan: CascadePlan = dependents.length
+      ? { going: [], kept: [] }
+      : await this.cascadeOf(list);
+    const counts = new Map<number, number>();
+    for (const b of plan.going) {
+      counts.set(
+        b.id,
+        b.status === 'published'
+          ? await this.engine.countRows(b.table_name)
+          : 0,
+      );
+    }
+    const own = rows
+      ? `The whole list and its ${count(rows, 'record')} are deleted, and its public address stops answering. This cannot be undone.`
+      : 'The list is deleted and its public address stops answering. It has no records.';
     return {
       rows,
       dependents,
+      also: plan.going.map((b) => ({
+        id: b.id,
+        code: b.code,
+        name: b.name,
+        rows: counts.get(b.id) ?? 0,
+      })),
+      kept: plan.kept.map((k) => ({ name: k.list.name, by: k.by })),
       message: dependents.length
         ? `"${list.name}" cannot be deleted: ${dependents.join(', ')} ${dependents.length === 1 ? 'uses' : 'use'} it as a relation.`
-        : rows
-          ? `The whole list and its ${count(rows, 'record')} are deleted, and its public address stops answering. This cannot be undone.`
-          : 'The list is deleted and its public address stops answering. It has no records.',
+        : [own, cascadeMessage(plan, counts)].filter(Boolean).join(' '),
     };
   }
 }
