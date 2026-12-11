@@ -102,6 +102,45 @@ describe('ListWorkspaceComponent', () => {
     expect(toast.add).toHaveBeenCalledWith(expect.objectContaining({ severity: 'warn' }));
   });
 
+  describe('after publishing', () => {
+    const toRecords = expect.objectContaining({ queryParams: { tab: 'records' } });
+
+    it('opens Records once the list reads back as published', () => {
+      const c = create();
+      api.list.mockReturnValue(of(detail({ status: 'published' })));
+      c.onPublished();
+      expect(router.navigate).toHaveBeenLastCalledWith([], toRecords);
+    });
+
+    it('stays where it is while the list does not read back as published', () => {
+      const c = create();
+      c.onPublished(); // still a draft
+      api.list.mockReturnValue(throwError(() => ({ status: 500 })));
+      c.onPublished();
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    it('moving to another list before the answer drops the jump', () => {
+      const c = create();
+      api.list.mockReturnValue(new Subject());
+      c.onPublished();
+      api.list.mockReturnValue(of(detail({ id: 8 })));
+      params.next(convertToParamMap({ id: '8' }));
+      api.list.mockReturnValue(of(detail({ id: 8, status: 'published' })));
+      c.reload('saved');
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    it('a later reload of any other write does not jump to Records', () => {
+      const c = create();
+      api.list.mockReturnValue(throwError(() => ({ status: 500 })));
+      c.onPublished();
+      api.list.mockReturnValue(of(detail({ status: 'published' })));
+      c.reload('saved');
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+  });
+
   describe('while the list is read again', () => {
     it('is refreshing from reload() until the answer, and the old data stays', () => {
       const c = create();

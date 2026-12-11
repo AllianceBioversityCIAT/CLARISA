@@ -42,19 +42,55 @@
   <section class="panel-card cl-block">
     <ul class="cl-variants">
       <li *ngFor="let v of variants">
-        <div class="cl-variants__text">
-          <strong>{{ v.title }}</strong>
-          <span>{{ v.note }}</span>
-          <code class="cl-endpoint__url cl-endpoint__url--small">{{ v.url }}</code>
+        <div class="cl-variants__row">
+          <div class="cl-variants__text">
+            <strong>{{ v.title }}</strong>
+            <span>{{ v.note }}</span>
+            <code class="cl-endpoint__url cl-endpoint__url--small">{{ v.url }}</code>
+          </div>
+          <div class="cl-variants__actions">
+            <button
+              pButton
+              type="button"
+              class="btn-ghost"
+              [icon]="tryKey === v.key ? 'pi pi-times' : 'pi pi-play'"
+              [label]="tryKey === v.key ? 'Close' : 'Try'"
+              [attr.aria-label]="(tryKey === v.key ? 'Close: ' : 'Try: ') + v.title"
+              [attr.aria-expanded]="tryKey === v.key"
+              [attr.aria-controls]="'cl-try-' + v.key"
+              (click)="tryKey === v.key ? closeTry() : openTry(v)"></button>
+            <button
+              pButton
+              type="button"
+              class="btn-ghost"
+              icon="pi pi-copy"
+              [label]="copiedKey === v.key ? 'Copied' : 'Copy'"
+              [attr.aria-label]="'Copy: ' + v.title"
+              (click)="copy(v.url, v.key)"></button>
+          </div>
         </div>
-        <button
-          pButton
-          type="button"
-          class="btn-ghost"
-          icon="pi pi-copy"
-          [label]="copiedKey === v.key ? 'Copied' : 'Copy'"
-          [attr.aria-label]="'Copy: ' + v.title"
-          (click)="copy(v.url, v.key)"></button>
+
+        <div class="cl-try" [id]="'cl-try-' + v.key" *ngIf="tryKey === v.key">
+          <form class="cl-try__form" *ngIf="v.needs" (ngSubmit)="runTry(v)">
+            <label class="cl-try__label" [for]="'cl-try-input-' + v.key">{{ v.field }}</label>
+            <input
+              pInputText
+              class="cl-try__input"
+              [id]="'cl-try-input-' + v.key"
+              name="tryInput"
+              autocomplete="off"
+              [(ngModel)]="tryInput"
+              [disabled]="tryLoading" />
+            <button pButton type="submit" icon="pi pi-play" label="Run" [disabled]="tryLoading"></button>
+          </form>
+          <p class="cl-loading" *ngIf="tryLoading" role="status"><i class="pi pi-spin pi-spinner" aria-hidden="true"></i> Reading the address…</p>
+          <p class="field-error" role="alert" *ngIf="tryError">{{ tryError }}</p>
+          <p class="cl-example-meta" *ngIf="tryStatus !== null && !tryError">
+            <span class="cl-chip cl-chip--published"><span class="cl-chip__dot" aria-hidden="true"></span>{{ tryStatus }}</span>
+            <span *ngIf="tryNote">{{ tryNote }}</span>
+          </p>
+          <pre class="cl-code" tabindex="0" *ngIf="tryJson !== null"><code>{{ tryJson }}</code></pre>
+        </div>
       </li>
     </ul>
     <p class="field-hint" *ngIf="!hasFilterable">This list has no filterable fields yet.</p>

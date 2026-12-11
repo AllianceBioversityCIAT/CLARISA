@@ -114,9 +114,5 @@
     [list]="list"
     (done)="reload('saved')"
     (unsettled)="reload('unsettled')"></app-cl-list-edit-dialog>
-  <app-cl-publish-dialog
-    [(visible)]="publishVisible"
-    [list]="list"
-    (done)="reload('saved')"
-    (unsettled)="reload('unsettled')"></app-cl-publish-dialog>
+  <app-cl-publish-dialog [(visible)]="publishVisible" [list]="list" (done)="onPublished()" (unsettled)="reload('unsettled')"></app-cl-publish-dialog>
 </ng-container>

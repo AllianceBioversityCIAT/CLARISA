@@ -22,3 +22,27 @@
   flex: none;
   min-height: 40px;
 }
+
+/* The chosen owner role with its description: on a narrow screen or with large text it wraps, it is never cut with «…». */
+.nl-owner-value {
+  display: block;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Its box grows with it: the form gives every control a fixed 40 px (`_admin-form.scss`, also on the label through
+   `.p-inputtext`), which clipped the second line at 200 % (2026-12-10). One line still measures 40 px. */
+.nl ::ng-deep .p-dropdown.nl-owner-dd {
+  height: auto;
+  align-items: center;
+
+  .p-dropdown-label {
+    height: auto;
+    min-height: 0;
+    padding-top: 9px;
+    padding-bottom: 9px;
+    line-height: 1.4;
+    white-space: normal;
+  }
+}

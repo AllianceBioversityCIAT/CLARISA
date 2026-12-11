@@ -1,6 +1,6 @@
 import { NO_ERRORS_SCHEMA, SimpleChange } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { of, throwError, TimeoutError } from 'rxjs';
+import { of, Subject, throwError, TimeoutError } from 'rxjs';
 import { ControlListsApiService } from '../../services/control-lists-api.service';
 import { EndpointTabComponent } from './endpoint-tab.component';
 
@@ -118,6 +118,109 @@ describe('EndpointTabComponent', () => {
     const titles = c.variants.filter(v => v.key.startsWith('e-')).map(v => v.title);
     expect(titles).toEqual(['Include the full record of Crops', 'Include the full record of kind']);
     expect(titles.join()).not.toContain('Nest');
+  });
+
+  describe('trying a variant right there', () => {
+    const fields = [
+      f('name', 'text'),
+      f('category', 'text', { is_indexed: 1 }),
+      f('crop', 'relation', { relation_code: 'crops', relation_name: 'Crops' })
+    ];
+    const sample = [
+      { id: 7, name: 'Maize', category: 'Cereal crop', crop: 3, is_active: true },
+      { id: 8, name: 'Rice', category: 'Cereal', crop: 3, is_active: true }
+    ];
+    const variant = (c: EndpointTabComponent, key: string) => c.variants.find(v => v.key === key)!;
+
+    function open(): EndpointTabComponent {
+      api.publicRead.mockReturnValue(of({ status: 200, body: sample }));
+      const c = create({ code: 'varieties', status: 'published', fields });
+      api.publicRead.mockClear();
+      return c;
+    }
+
+    it('runs a variant without a value at once and shows what it answered', () => {
+      const c = open();
+      api.publicRead.mockReturnValueOnce(of({ status: 200, body: [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }] }));
+      c.openTry(variant(c, 'all'));
+      expect(api.publicRead).toHaveBeenCalledWith('varieties', '?show=all');
+      expect(c.tryKey).toBe('all');
+      expect(c.tryStatus).toBe(200);
+      expect(JSON.parse(c.tryJson as string)).toHaveLength(3);
+      expect(c.tryNote).toBe('Showing the first 3 of 4 records.');
+    });
+
+    it("a variant that needs a value opens with the first record's and waits for Run", () => {
+      const c = open();
+      c.openTry(variant(c, 'one'));
+      expect(c.tryInput).toBe('7');
+      expect(api.publicRead).not.toHaveBeenCalled();
+      c.openTry(variant(c, 'f-category'));
+      expect(c.tryInput).toBe('Cereal crop');
+      c.openTry(variant(c, 'f-crop'));
+      expect(c.tryInput).toBe('3');
+    });
+
+    it('runs with the value written, encoded, and shows one record as it comes', () => {
+      const c = open();
+      c.openTry(variant(c, 'one'));
+      api.publicRead.mockReturnValueOnce(of({ status: 200, body: { id: 7, name: 'Maize' } }));
+      c.runTry(variant(c, 'one'));
+      expect(api.publicRead).toHaveBeenLastCalledWith('varieties', '/get/7');
+      expect(JSON.parse(c.tryJson as string)).toEqual({ id: 7, name: 'Maize' });
+
+      c.openTry(variant(c, 'f-category'));
+      c.tryInput = ' Root & tuber ';
+      api.publicRead.mockReturnValueOnce(of({ status: 200, body: [] }));
+      c.runTry(variant(c, 'f-category'));
+      expect(api.publicRead).toHaveBeenLastCalledWith('varieties', '?category=Root%20%26%20tuber');
+      expect(c.tryNote).toBe('No active record matches.');
+    });
+
+    it('asks for a value instead of calling with an empty one', () => {
+      const c = open();
+      c.openTry(variant(c, 'one'));
+      c.tryInput = '   ';
+      c.runTry(variant(c, 'one'));
+      expect(api.publicRead).not.toHaveBeenCalled();
+      expect(c.tryError).toBe('Write the id to try.');
+    });
+
+    it('shows the status and the message of an error answer', () => {
+      const c = open();
+      c.openTry(variant(c, 'one'));
+      c.tryInput = '999';
+      api.publicRead.mockReturnValueOnce(throwError(() => ({ status: 404, error: { message: 'Record 999 not found.', statusCode: 404 } })));
+      c.runTry(variant(c, 'one'));
+      expect(c.tryError).toBe('The address answered 404.');
+      expect(JSON.parse(c.tryJson as string)).toEqual({ message: 'Record 999 not found.', statusCode: 404 });
+      api.publicRead.mockReturnValueOnce(throwError(() => ({ status: 0 })));
+      c.runTry(variant(c, 'one'));
+      expect(c.tryError).toBe('The public address could not be reached.');
+      expect(c.tryJson).toBeNull();
+    });
+
+    it('opening another variant drops the previous answer, even one still on its way', () => {
+      const c = open();
+      const late = new Subject<{ status: number; body: unknown }>();
+      api.publicRead.mockReturnValueOnce(late);
+      c.openTry(variant(c, 'all'));
+      expect(c.tryLoading).toBe(true);
+      c.openTry(variant(c, 'one'));
+      late.next({ status: 200, body: [{ id: 1 }] });
+      expect(c.tryKey).toBe('one');
+      expect(c.tryJson).toBeNull();
+      expect(c.tryLoading).toBe(false);
+      c.closeTry();
+      expect(c.tryKey).toBeNull();
+    });
+
+    it('a list without records opens the id empty, never «undefined»', () => {
+      api.publicRead.mockReturnValue(of({ status: 200, body: [] }));
+      const c = create({ code: 'varieties', status: 'published', fields });
+      c.openTry(variant(c, 'one'));
+      expect(c.tryInput).toBe('');
+    });
   });
 
   it('says the public address is slow when the call timed out', () => {
