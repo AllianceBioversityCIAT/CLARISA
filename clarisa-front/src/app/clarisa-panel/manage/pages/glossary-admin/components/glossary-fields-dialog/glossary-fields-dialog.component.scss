@@ -1,0 +1,144 @@
+.fields-intro {
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--cl-ink-2, #374151);
+}
+
+.fields-mode {
+  margin-bottom: 14px;
+}
+
+.fields-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 28px 12px;
+  border: 1px dashed var(--cl-line, #d1d5db);
+  border-radius: 10px;
+  color: var(--cl-ink-3, #6b7280);
+  text-align: center;
+
+  .pi {
+    font-size: 1.6rem;
+  }
+
+  p {
+    margin: 0;
+    font-size: 13px;
+  }
+}
+
+.fields-error {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 13px;
+}
+
+.field-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.field-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--cl-line, #e5e7eb);
+  border-radius: 10px;
+  background: #fff;
+
+  &--readonly {
+    background: #f9fafb;
+  }
+
+  &__main {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  &__label {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--cl-ink, #111827);
+  }
+
+  &__lock {
+    margin-left: 6px;
+    font-size: 12px;
+    color: var(--cl-ink-3, #6b7280);
+  }
+
+  &__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+
+    code {
+      color: var(--cl-ink-3, #6b7280);
+    }
+  }
+
+  &__help {
+    font-size: 12px;
+    color: var(--cl-ink-3, #6b7280);
+  }
+
+  &__actions {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+  }
+}
+
+.chip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #f3f4f6;
+  color: var(--cl-ink-2, #374151);
+  font-size: 11px;
+  font-weight: 500;
+
+  &--required {
+    background: #fef3c7;
+    color: #92400e;
+  }
+
+  &--inherited {
+    background: #e0f2fe;
+    color: #075985;
+  }
+}
+
+.required {
+  color: #dc2626;
+}
+
+.field--check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+:host ::ng-deep .full-width {
+  width: 100%;
+}
+
+:host ::ng-deep .admin-form textarea {
+  width: 100%;
+  resize: vertical;
+}

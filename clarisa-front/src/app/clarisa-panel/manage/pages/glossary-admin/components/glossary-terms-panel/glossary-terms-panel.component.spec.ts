@@ -3,7 +3,12 @@ import { FormBuilder } from '@angular/forms';
 import { ObjectUtils } from 'primeng/utils';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { GlossaryTermsPanelComponent } from './glossary-terms-panel.component';
+import { GlossaryGroupsApiService } from '../../services/glossary-groups-api.service';
+
 import { GlossaryAdminTerm, ManageApiService } from '../../../../services/manage-api.service';
+
+/** No groups answered: the panel falls back to the default group, as it behaved before groups existed. */
+const groupsApiStub = { getGroups: () => of([]) } as unknown as GlossaryGroupsApiService;
 
 /**
  * A term written straight into `glossary` without its row in
@@ -56,7 +61,8 @@ describe('GlossaryTermsPanelComponent — terms with no portfolio', () => {
       apiService,
       new FormBuilder(),
       { add: jest.fn() } as unknown as MessageService,
-      { confirm: jest.fn() } as unknown as ConfirmationService
+      { confirm: jest.fn() } as unknown as ConfirmationService,
+      groupsApiStub
     );
     component.ngOnInit();
   });
@@ -216,7 +222,8 @@ describe('GlossaryTermsPanelComponent — sortable columns', () => {
       apiService,
       new FormBuilder(),
       { add: jest.fn() } as unknown as MessageService,
-      { confirm: jest.fn() } as unknown as ConfirmationService
+      { confirm: jest.fn() } as unknown as ConfirmationService,
+      groupsApiStub
     );
     component.ngOnInit();
   });
@@ -299,7 +306,8 @@ describe('GlossaryTermsPanelComponent — alternative labels', () => {
       apiService,
       new FormBuilder(),
       { add: jest.fn() } as unknown as MessageService,
-      { confirm: jest.fn() } as unknown as ConfirmationService
+      { confirm: jest.fn() } as unknown as ConfirmationService,
+      groupsApiStub
     );
     component.ngOnInit();
   });
@@ -365,7 +373,8 @@ describe('GlossaryTermsPanelComponent — error toasts', () => {
       apiService,
       new FormBuilder(),
       { add } as unknown as MessageService,
-      { confirm: jest.fn() } as unknown as ConfirmationService
+      { confirm: jest.fn() } as unknown as ConfirmationService,
+      groupsApiStub
     );
 
     component.ngOnInit();

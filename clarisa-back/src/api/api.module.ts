@@ -5,6 +5,7 @@ import { RoleModule } from './role/role.module';
 import { UserModule } from './user/user.module';
 import { ActionAreaModule } from './action-area/action-area.module';
 import { GlossaryModule } from './glossary/glossary.module';
+import { GlossaryGroupsModule } from './glossary/glossary-groups.module';
 import { SettingsModule } from './settings/settings.module';
 import { GlossaryV2Module } from './glossary/glossary-v2.module';
 import { ImpactAreaModule } from './impact-area/impact-area.module';
@@ -100,6 +101,7 @@ import { ControlListsModule } from './control-lists/control-lists.module';
     RoleModule,
     ActionAreaModule,
     GlossaryModule,
+    GlossaryGroupsModule, // mounted at api/glossary/admin by api.routes.ts
     SettingsModule,
     GlossaryV2Module, // mounted at api/v2/glossary by api.routes.ts; RouterModule only prefixes, the import instantiates it
     ImpactAreaModule,

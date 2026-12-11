@@ -22,6 +22,7 @@ import {
 import { ConceptsAdminService } from './concepts-admin.service';
 import {
   assertNotGlossaryCollection,
+  assertNotGlossaryGroup,
   assertNotGlossaryConcepts,
 } from '../utils/glossary-write-lock';
 
@@ -328,6 +329,7 @@ export class ConceptsCatalogService {
     return scheme;
   }
 
+  /** The collection a write targets; a glossary group is refused (409). */
   private async collection(
     manager: EntityManager,
     scheme: GcScheme,
@@ -343,6 +345,7 @@ export class ConceptsCatalogService {
       throw new NotFoundException(
         `Collection "${collectionCode}" was not found`,
       );
+    assertNotGlossaryGroup(c);
     return c;
   }
 }

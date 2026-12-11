@@ -271,6 +271,10 @@ export interface GlossaryAdminTerm {
   last_modified_at?: string | null;
   /** Who made that change. Null when the user is unknown. */
   last_modified_by?: { id: number; name: string; email: string } | null;
+  /** Glossary group the term belongs to (`glossary` for the default one). */
+  group_code?: string;
+  /** Values of the group's dynamic fields, keyed by field code. */
+  extra?: Record<string, string | number | string[] | null>;
 }
 
 export interface CreateGlossaryTermBody {

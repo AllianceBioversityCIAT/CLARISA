@@ -1,0 +1,241 @@
+<p-dialog
+  [header]="'Fields of ' + groupName"
+  [visible]="visible"
+  (visibleChange)="visibleChange.emit($event)"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [style]="{ width: '44rem' }"
+  styleClass="admin-dialog"
+  (onHide)="close()">
+  <!-- ------------------------------------------------------------ list -->
+  <ng-container *ngIf="view === 'list'">
+    <p class="fields-intro">
+      Every term of <strong>{{ groupName }}</strong> is filled in with these fields. A group also gets the fields of its parent groups; those can only
+      be changed in the group that owns them.
+    </p>
+
+    <div class="fields-empty" *ngIf="!fields.length">
+      <i class="pi pi-inbox"></i>
+      <p>This group has no fields yet — add one.</p>
+    </div>
+
+    <ul class="field-rows" *ngIf="fields.length" aria-label="Fields of the group">
+      <li class="field-row" *ngFor="let field of fields; trackBy: trackByCode" [class.field-row--readonly]="isReadOnly(field)">
+        <div class="field-row__main">
+          <span class="field-row__label">
+            {{ field.label }}
+            <i *ngIf="field.locked" class="pi pi-lock field-row__lock" [pTooltip]="lockedTip" aria-label="Locked field"></i>
+          </span>
+          <span class="field-row__meta">
+            <code>{{ field.code }}</code>
+            <span class="chip">{{ typeLabels[field.type] || field.type }}</span>
+            <span class="chip chip--required" *ngIf="field.required">Required</span>
+            <span class="chip chip--inherited" *ngIf="field.inherited_from">Inherited from {{ field.inherited_from }}</span>
+          </span>
+          <span class="field-row__help" *ngIf="field.help">{{ field.help }}</span>
+        </div>
+
+        <div class="field-row__actions">
+          <span [pTooltip]="isReadOnly(field) ? readOnlyReason(field) : 'Edit'">
+            <button
+              pButton
+              type="button"
+              icon="pi pi-pencil"
+              class="p-button-text p-button-sm"
+              [disabled]="isReadOnly(field) || saving"
+              [attr.aria-label]="'Edit ' + field.label"
+              (click)="openEdit(field)"></button>
+          </span>
+          <span [pTooltip]="isReadOnly(field) ? readOnlyReason(field) : 'Remove from the group'">
+            <button
+              pButton
+              type="button"
+              icon="pi pi-trash"
+              class="p-button-text p-button-sm p-button-danger"
+              [disabled]="isReadOnly(field) || saving"
+              [attr.aria-label]="'Remove ' + field.label"
+              (click)="remove(field)"></button>
+          </span>
+        </div>
+      </li>
+    </ul>
+  </ng-container>
+
+  <!-- ------------------------------------------------------------- add -->
+  <div class="admin-form" *ngIf="view === 'add'">
+    <nav class="admin-tabs fields-mode" role="tablist" aria-label="How to add the field">
+      <button
+        type="button"
+        role="tab"
+        class="admin-tabs__item"
+        [class.is-active]="addMode === 'existing'"
+        [attr.aria-selected]="addMode === 'existing'"
+        (click)="setAddMode('existing')">
+        <span>Use an existing field</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="admin-tabs__item"
+        [class.is-active]="addMode === 'new'"
+        [attr.aria-selected]="addMode === 'new'"
+        (click)="setAddMode('new')">
+        <span>Create a new field</span>
+      </button>
+    </nav>
+
+    <p class="fields-error" *ngIf="catalogError"><i class="pi pi-exclamation-triangle"></i> {{ catalogError }}</p>
+
+    <form [formGroup]="existingForm" *ngIf="addMode === 'existing'" (ngSubmit)="submitAdd()">
+      <div class="field">
+        <label for="gf-existing">Field <span class="required">*</span></label>
+        <p-dropdown
+          inputId="gf-existing"
+          appendTo="body"
+          placeholder="{{ loadingCatalog ? 'Loading fields…' : 'Select a field' }}"
+          [options]="existingOptions"
+          [filter]="true"
+          formControlName="field_code"
+          styleClass="full-width">
+        </p-dropdown>
+        <small class="field-error" *ngIf="isInvalid(existingForm, 'field_code')">Pick a field.</small>
+        <small class="field-hint" *ngIf="!loadingCatalog && !existingOptions.length && !catalogError"
+          >Every available field is already in this group. Create a new one instead.</small
+        >
+      </div>
+      <div class="field field--check">
+        <p-checkbox inputId="gf-existing-required" formControlName="required" [binary]="true"></p-checkbox>
+        <label for="gf-existing-required">Required in this group</label>
+      </div>
+    </form>
+
+    <form [formGroup]="newForm" *ngIf="addMode === 'new'" (ngSubmit)="submitAdd()">
+      <div class="field">
+        <label for="gf-label">Label <span class="required">*</span></label>
+        <input id="gf-label" type="text" pInputText formControlName="label" maxlength="255" placeholder="e.g. Review date" />
+        <small class="field-error" *ngIf="isInvalid(newForm, 'label')">The label is required.</small>
+      </div>
+
+      <div class="field">
+        <label for="gf-code">Code <span class="required">*</span></label>
+        <input id="gf-code" type="text" pInputText formControlName="code" maxlength="100" placeholder="review_date" (input)="onCodeInput()" />
+        <small class="field-error" *ngIf="isInvalid(newForm, 'code')">Lowercase letters, digits and underscores; it must start with a letter.</small>
+        <small class="field-hint">Generated from the label. It is the key the value is stored under, so it cannot change later.</small>
+      </div>
+
+      <div class="field">
+        <label for="gf-type">Type <span class="required">*</span></label>
+        <p-dropdown
+          inputId="gf-type"
+          appendTo="body"
+          [options]="typeOptions"
+          formControlName="type"
+          (onChange)="onTypeChange()"
+          styleClass="full-width">
+        </p-dropdown>
+      </div>
+
+      <div class="field" *ngIf="newNeedsList">
+        <label>Options <span class="required">*</span></label>
+        <nav class="admin-tabs fields-mode" role="tablist" aria-label="Where the options come from">
+          <button
+            type="button"
+            role="tab"
+            class="admin-tabs__item"
+            [class.is-active]="listSource === 'pick'"
+            [attr.aria-selected]="listSource === 'pick'"
+            (click)="setListSource('pick')">
+            <span>Use an existing list</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="admin-tabs__item"
+            [class.is-active]="listSource === 'type'"
+            [attr.aria-selected]="listSource === 'type'"
+            (click)="setListSource('type')">
+            <span>Type the options</span>
+          </button>
+        </nav>
+
+        <p-dropdown
+          *ngIf="listSource === 'pick'"
+          appendTo="body"
+          placeholder="{{ loadingCatalog ? 'Loading lists…' : 'Select a list' }}"
+          [options]="listOptions"
+          [filter]="true"
+          formControlName="list_code"
+          (onChange)="onTypeChange()"
+          styleClass="full-width">
+        </p-dropdown>
+
+        <textarea
+          *ngIf="listSource === 'type'"
+          pInputTextarea
+          rows="4"
+          formControlName="options_text"
+          aria-label="Options, one per line"
+          placeholder="One option per line&#10;e.g.&#10;Draft&#10;Approved"
+          (input)="onTypeChange()"></textarea>
+
+        <small class="field-error" *ngIf="newForm.touched && newForm.errors?.['list']">
+          {{ listSource === 'pick' ? 'Select a list.' : 'Type at least one option.' }}
+        </small>
+      </div>
+
+      <div class="field">
+        <label for="gf-help">Help text</label>
+        <input id="gf-help" type="text" pInputText formControlName="help" maxlength="500" placeholder="Shown under the input in the term form" />
+      </div>
+
+      <div class="field field--check">
+        <p-checkbox inputId="gf-required" formControlName="required" [binary]="true"></p-checkbox>
+        <label for="gf-required">Required in this group</label>
+      </div>
+    </form>
+  </div>
+
+  <!-- ------------------------------------------------------------ edit -->
+  <form class="admin-form" [formGroup]="editForm" *ngIf="view === 'edit' && editing" (ngSubmit)="submitEdit()">
+    <p class="fields-intro">
+      Editing <code>{{ editing.code }}</code> ({{ typeLabels[editing.type] || editing.type }}). The code and the type cannot change.
+    </p>
+    <div class="field">
+      <label for="gf-edit-label">Label <span class="required">*</span></label>
+      <input id="gf-edit-label" type="text" pInputText formControlName="label" maxlength="255" />
+      <small class="field-error" *ngIf="isInvalid(editForm, 'label')">The label is required.</small>
+    </div>
+    <div class="field">
+      <label for="gf-edit-help">Help text</label>
+      <input id="gf-edit-help" type="text" pInputText formControlName="help" maxlength="500" />
+    </div>
+    <div class="field field--check">
+      <p-checkbox inputId="gf-edit-required" formControlName="required" [binary]="true"></p-checkbox>
+      <label for="gf-edit-required">Required in this group</label>
+    </div>
+  </form>
+
+  <ng-template pTemplate="footer">
+    <div class="dialog-footer">
+      <ng-container *ngIf="view === 'list'">
+        <button pButton type="button" label="Close" class="p-button-text" (click)="close()"></button>
+        <button pButton type="button" label="Add field" icon="pi pi-plus" class="btn-brand" (click)="openAdd()"></button>
+      </ng-container>
+      <ng-container *ngIf="view === 'add'">
+        <button pButton type="button" label="Back" icon="pi pi-arrow-left" class="p-button-text" [disabled]="saving" (click)="backToList()"></button>
+        <button
+          pButton
+          type="button"
+          [label]="addMode === 'existing' ? 'Add field' : 'Create and add'"
+          class="btn-brand"
+          [loading]="saving"
+          (click)="submitAdd()"></button>
+      </ng-container>
+      <ng-container *ngIf="view === 'edit'">
+        <button pButton type="button" label="Back" icon="pi pi-arrow-left" class="p-button-text" [disabled]="saving" (click)="backToList()"></button>
+        <button pButton type="button" label="Save changes" class="btn-brand" [loading]="saving" (click)="submitEdit()"></button>
+      </ng-container>
+    </div>
+  </ng-template>
+</p-dialog>
