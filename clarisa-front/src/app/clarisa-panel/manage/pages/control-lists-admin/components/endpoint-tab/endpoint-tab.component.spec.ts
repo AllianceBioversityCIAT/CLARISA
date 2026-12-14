@@ -177,6 +177,24 @@ describe('EndpointTabComponent', () => {
       expect(c.tryNote).toBe('No active record matches.');
     });
 
+    it('fills the value when the first record arrives after Try was opened, without overwriting what was written', () => {
+      const late = new Subject<{ status: number; body: unknown }>();
+      api.publicRead.mockReturnValue(late.asObservable());
+      const c = create({ code: 'varieties', status: 'published', fields });
+      c.openTry(variant(c, 'one'));
+      expect(c.tryInput).toBe('');
+      late.next({ status: 200, body: sample });
+      expect(c.tryInput).toBe('7');
+
+      const later = new Subject<{ status: number; body: unknown }>();
+      api.publicRead.mockReturnValue(later.asObservable());
+      c.refresh();
+      c.openTry(variant(c, 'f-category'));
+      c.tryInput = 'Root';
+      later.next({ status: 200, body: sample });
+      expect(c.tryInput).toBe('Root');
+    });
+
     it('asks for a value instead of calling with an empty one', () => {
       const c = open();
       c.openTry(variant(c, 'one'));

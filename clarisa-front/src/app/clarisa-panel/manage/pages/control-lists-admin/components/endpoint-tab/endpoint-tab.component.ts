@@ -180,6 +180,9 @@ export class EndpointTabComponent implements OnChanges, OnDestroy {
         this.exampleJson = view.json;
         this.exampleNote = view.note;
         this.sample = Array.isArray(body) && body[0] && typeof body[0] === 'object' ? (body[0] as Record<string, unknown>) : null;
+        // A Try opened before the first record arrived starts from its value, unless something was already written.
+        const open = this.variants.find(v => v.key === this.tryKey);
+        if (open?.needs && !this.tryInput.trim()) this.tryInput = this.sampleValue(open.field);
       },
       error: err => {
         this.exampleLoading = false;
