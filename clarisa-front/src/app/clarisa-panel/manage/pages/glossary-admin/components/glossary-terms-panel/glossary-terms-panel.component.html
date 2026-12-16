@@ -32,12 +32,7 @@
         </span>
       </ng-template>
       <ng-template let-group pTemplate="item">
-        <span class="group-option" [style.padding-left.rem]="levelOf(group) * 1.1">
-          <i class="pi pi-folder group-option__icon" *ngIf="levelOf(group) === 0"></i>
-          <i class="pi pi-angle-right group-option__icon" *ngIf="levelOf(group) > 0"></i>
-          {{ group.label }}
-          <span class="group-option__count">{{ group.term_count }}</span>
-        </span>
+        <ng-container *ngTemplateOutlet="groupOption; context: { $implicit: group }"></ng-container>
       </ng-template>
     </p-dropdown>
   </div>
@@ -68,6 +63,16 @@
   </span>
 </section>
 
+<!-- One row of a group in both pickers: indented by level, with its number of terms. -->
+<ng-template #groupOption let-group>
+  <span class="group-option" [style.padding-left.rem]="levelOf(group) * 1.1">
+    <i class="pi pi-folder group-option__icon" *ngIf="levelOf(group) === 0"></i>
+    <i class="pi pi-angle-right group-option__icon" *ngIf="levelOf(group) > 0"></i>
+    {{ group.label }}
+    <span class="group-option__count">{{ group.term_count }}</span>
+  </span>
+</ng-template>
+
 <p class="group-bar__error" *ngIf="groupsError"><i class="pi pi-exclamation-triangle"></i> {{ groupsError }}</p>
 
 <!--
@@ -78,8 +83,27 @@
   <i class="pi pi-folder-open choose-group__icon" aria-hidden="true"></i>
   <h2 class="choose-group__title">{{ groupsLoading ? 'Loading the groups…' : 'Choose a group first' }}</h2>
   <p class="choose-group__text" *ngIf="!groupsLoading && !groupsError && groups.length">
-    Terms live in groups. Pick one in <strong>Group</strong> above to see its terms and add new ones.
+    Terms live in groups. Pick one to see its terms and add new ones.
   </p>
+  <!-- The same picker as the group bar, where the eye already is (Yeck 16-dic-2026: «debería salir en el centro también el dropdown»). -->
+  <p-dropdown
+    *ngIf="!groupsLoading && !groupsError && groups.length"
+    inputId="glossary-group-start"
+    ariaLabel="Choose a group"
+    styleClass="filter-dropdown filter-dropdown--group choose-group__picker"
+    panelStyleClass="admin-dropdown-panel"
+    appendTo="body"
+    optionLabel="label"
+    optionValue="code"
+    placeholder="Choose a group"
+    [options]="groups"
+    [(ngModel)]="selectedGroupCode"
+    (onChange)="onGroupChange()"
+    (onShow)="onDropdownShow($event)">
+    <ng-template let-group pTemplate="item">
+      <ng-container *ngTemplateOutlet="groupOption; context: { $implicit: group }"></ng-container>
+    </ng-template>
+  </p-dropdown>
   <p class="choose-group__text" *ngIf="!groupsLoading && !groupsError && !groups.length">
     There are no groups yet. Create one with <strong>New group</strong>.
   </p>
@@ -370,17 +394,14 @@
       <label for="glossary-term">Term <span class="required">*</span></label>
       <input id="glossary-term" type="text" pInputText formControlName="term" maxlength="500" placeholder="e.g. Impact Area" />
       <small class="field-error" *ngIf="isInvalid('term')">The term is required.</small>
+      <small class="field-hint">{{ hints.term }}</small>
     </div>
 
     <div class="field">
       <label for="glossary-definition">Definition <span class="required">*</span></label>
-      <textarea
-        id="glossary-definition"
-        pInputTextarea
-        formControlName="definition"
-        rows="5"
-        placeholder="Definition shown in the public glossary"></textarea>
+      <textarea id="glossary-definition" pInputTextarea formControlName="definition" rows="5" placeholder="Write what the term means"></textarea>
       <small class="field-error" *ngIf="isInvalid('definition')">The definition is required.</small>
+      <small class="field-hint">{{ hints.definition }}</small>
     </div>
 
     <div class="field">
@@ -392,26 +413,39 @@
         formControlName="source"
         maxlength="500"
         placeholder="e.g. CGIAR 2025-2030 Portfolio Narrative" />
-      <small class="field-hint">The document or body the definition comes from. Shown under the definition in the public glossary.</small>
+      <small class="field-hint">{{ hints.source }}</small>
     </div>
 
     <div class="field">
       <label for="glossary-source-url">Source link</label>
       <input id="glossary-source-url" type="url" pInputText formControlName="source_url" maxlength="500" placeholder="https://..." />
-      <small class="field-hint">Optional. When present, the source is shown as a link. Only http(s) links are rendered.</small>
+      <small class="field-hint">{{ hints.sourceUrl }}</small>
     </div>
 
     <div class="field">
       <label for="glossary-reference-date">Reference date</label>
-      <input id="glossary-reference-date" type="date" pInputText formControlName="reference_date" />
+      <!-- dataType string: the control keeps YYYY-MM-DD, the format the API stores. keepInvalid: a mistyped date stays visible
+           and is refused by the form, instead of being emptied on blur and clearing the stored date on save. -->
+      <p-calendar
+        inputId="glossary-reference-date"
+        formControlName="reference_date"
+        dataType="string"
+        dateFormat="yy-mm-dd"
+        placeholder="YYYY-MM-DD"
+        [showIcon]="true"
+        [showButtonBar]="true"
+        [keepInvalid]="true"
+        appendTo="body"
+        styleClass="full-width"
+        panelStyleClass="admin-dropdown-panel"></p-calendar>
       <small class="field-error" *ngIf="isInvalid('reference_date')">Use the format YYYY-MM-DD.</small>
-      <small class="field-hint">Date of the source material, not of this record. Displayed as month and year.</small>
+      <small class="field-hint">{{ hints.referenceDate }}</small>
     </div>
 
     <div class="field">
       <label for="glossary-alternative-labels">Alternative labels</label>
       <input id="glossary-alternative-labels" type="text" pInputText formControlName="alternative_labels" placeholder="e.g. IA; Impact study" />
-      <small class="field-hint">Optional. Other names, acronyms or older wording, separated by ;</small>
+      <small class="field-hint">{{ hints.alternativeLabels }}</small>
     </div>
 
     <div class="field" *ngIf="showPortfolios">
@@ -426,10 +460,7 @@
         [filter]="true"
         styleClass="full-width">
       </p-multiSelect>
-      <small class="field-hint">
-        Required in practice: the public glossary opens filtered by the current portfolio, so a term with no portfolio only shows under "All
-        portfolios".
-      </small>
+      <small class="field-hint">{{ hints.portfolios }}</small>
     </div>
 
     <app-glossary-dynamic-fields [group]="extraGroup" [fields]="dynamicFields"></app-glossary-dynamic-fields>

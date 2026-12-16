@@ -2,6 +2,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { FormBuilder } from '@angular/forms';
 import { ReactiveFormsModule } from '@angular/forms';
+import { By } from '@angular/platform-browser';
+import { Calendar, CalendarModule } from 'primeng/calendar';
 import { DropdownModule } from 'primeng/dropdown';
 import { InputTextModule } from 'primeng/inputtext';
 import { InputTextareaModule } from 'primeng/inputtextarea';
@@ -25,8 +27,34 @@ describe('GlossaryDynamicFieldsComponent', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       declarations: [GlossaryDynamicFieldsComponent],
-      imports: [NoopAnimationsModule, ReactiveFormsModule, InputTextModule, InputTextareaModule, DropdownModule, MultiSelectModule]
+      imports: [NoopAnimationsModule, ReactiveFormsModule, InputTextModule, InputTextareaModule, DropdownModule, MultiSelectModule, CalendarModule]
     });
+  });
+
+  // Yeck 16-dic-2026: «ese date picker toca mejorar la UI». The PrimeNG picker replaces the native one, and the value stays YYYY-MM-DD.
+  it('a date field uses the panel date picker and keeps the YYYY-MM-DD text the API stores', () => {
+    const el = render([field('reviewed', 'date', { label: 'Reviewed' })]);
+    const control = fixture.componentInstance.group.get('reviewed')!;
+
+    control.setValue('2026-12-01');
+    fixture.detectChanges();
+    expect((el.querySelector('input#dyn-reviewed') as HTMLInputElement).value).toBe('2026-12-01');
+
+    const calendar = fixture.debugElement.query(By.directive(Calendar)).componentInstance as Calendar;
+    calendar.selectDate({ day: 17, month: 11, year: 2026, selectable: true });
+    expect(control.value).toBe('2026-12-17');
+  });
+
+  it('a mistyped date stays as typed instead of turning into an empty value that would clear the stored date', () => {
+    render([field('reviewed', 'date', { label: 'Reviewed' })]);
+    const control = fixture.componentInstance.group.get('reviewed')!;
+    control.setValue('2026-12-01');
+    fixture.detectChanges();
+
+    const calendar = fixture.debugElement.query(By.directive(Calendar)).componentInstance as Calendar;
+    (calendar as unknown as { isKeydown: boolean }).isKeydown = true;
+    calendar.onUserInput({ target: { value: '17/12/2026' } } as unknown as KeyboardEvent);
+    expect(control.value).toBe('17/12/2026');
   });
 
   it('draws one control per dynamic field, by type', () => {
@@ -43,7 +71,7 @@ describe('GlossaryDynamicFieldsComponent', () => {
     expect(el.querySelector('input[type="text"]')).toBeTruthy();
     expect(el.querySelector('textarea')).toBeTruthy();
     expect(el.querySelector('input[type="url"]')).toBeTruthy();
-    expect(el.querySelector('input[type="date"]')).toBeTruthy();
+    expect(el.querySelector('p-calendar input#dyn-reviewed')).toBeTruthy();
     expect(el.querySelector('input[type="number"]')).toBeTruthy();
     expect(el.querySelector('p-dropdown')).toBeTruthy();
     expect(el.querySelector('p-multiselect')).toBeTruthy();

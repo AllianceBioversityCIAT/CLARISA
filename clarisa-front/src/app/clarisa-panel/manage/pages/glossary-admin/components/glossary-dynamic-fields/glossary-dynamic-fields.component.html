@@ -19,7 +19,21 @@
 
         <input *ngSwitchCase="'url'" [id]="'dyn-' + field.code" type="url" pInputText [formControlName]="field.code" placeholder="https://..." />
 
-        <input *ngSwitchCase="'date'" [id]="'dyn-' + field.code" type="date" pInputText [formControlName]="field.code" />
+        <!-- dataType string: the control keeps YYYY-MM-DD, the format the API stores. keepInvalid: a mistyped date stays visible
+             instead of being emptied on blur and clearing the stored value on save. -->
+        <p-calendar
+          *ngSwitchCase="'date'"
+          [inputId]="'dyn-' + field.code"
+          [formControlName]="field.code"
+          dataType="string"
+          dateFormat="yy-mm-dd"
+          placeholder="YYYY-MM-DD"
+          [showIcon]="true"
+          [showButtonBar]="true"
+          [keepInvalid]="true"
+          appendTo="body"
+          styleClass="full-width"
+          panelStyleClass="admin-dropdown-panel"></p-calendar>
 
         <input *ngSwitchCase="'number'" [id]="'dyn-' + field.code" type="number" pInputText [formControlName]="field.code" />
 

@@ -226,6 +226,39 @@ describe('GlossaryTermsPanelComponent — groups and dynamic fields', () => {
     expect(body).not.toHaveProperty('show_in_dashboard');
   });
 
+  // Yeck 16-dic-2026: «debería decir cada descripción para qué es».
+  it('every field of the dialog says what it is for; only prms-glossary mentions the public glossary', () => {
+    const keys = ['term', 'definition', 'source', 'sourceUrl', 'referenceDate', 'alternativeLabels', 'portfolios'];
+    select('glossary');
+    expect(Object.keys(component.hints).sort()).toEqual([...keys].sort());
+    keys.forEach(key => expect((component.hints as any)[key]).toMatch(/public glossary|GET api\/glossary/));
+
+    select('methods');
+    keys.forEach(key => {
+      expect((component.hints as any)[key].length).toBeGreaterThan(20);
+      expect((component.hints as any)[key]).not.toMatch(/public glossary|api\/glossary/);
+    });
+  });
+
+  // Yeck 16-dic-2026: «acabo de crear sample y no se refresca… solo si refresco la página y vuelvo a seleccionar el grupo».
+  it('a term created in a subgroup shows in the table right away, without reloading the page', () => {
+    let saved: any[] = [];
+    groupsApi['getTerms'].mockImplementation(() => of(saved));
+    groupsApi['createTerm'].mockImplementation((code: string, body: any) => {
+      saved = [{ ...stored(9), term: body.term, group_code: code, extra: {} }];
+      return of(saved[0]);
+    });
+    select('clean');
+    expect(component.terms).toEqual([]);
+
+    component.openCreate();
+    component.form.patchValue({ term: 'sample', definition: 'A sample' });
+    component.submit();
+
+    expect(component.terms.map(t => t.term)).toEqual(['sample']);
+    expect(component.filteredTerms.length).toBe(1);
+  });
+
   it('the default group keeps the old create route and stores its dynamic fields with a second call', () => {
     select('glossary');
     component.openCreate();
