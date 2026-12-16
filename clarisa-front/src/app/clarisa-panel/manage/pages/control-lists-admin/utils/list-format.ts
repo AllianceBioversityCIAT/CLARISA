@@ -11,6 +11,11 @@ export function relationCount(fields: FieldRow[]): number {
 
 export const statusLabel = (list: Pick<ListRow, 'status'>): string => (list.status === 'published' ? 'Published' : 'Draft');
 
+/** A list is being set up until it is in use: published and with records. Its path is on screen meanwhile. */
+export function inSetup(list: Pick<ListRow, 'status'> & { rows: number }): boolean {
+  return !(list.status === 'published' && list.rows > 0);
+}
+
 /** Fields that can filter the public address (the back answers 400 for the rest). */
 export function filterableFields(fields: FieldRow[]): FieldRow[] {
   return fields.filter(f => isOn(f.is_indexed) || isOn(f.is_unique) || f.type === 'relation');

@@ -1,14 +1,61 @@
-/* The list workspace: the refresh state, the notice about missing reference data, long titles. Tokens only, px only. */
+/* The list workspace: its header, the refresh state, the notice about missing reference data, long titles. Tokens only, px only. */
+:host {
+  display: block;
+}
+
+/* Beside the sidebar there is no top bar, and the panel shell still leaves 60 px for it: the workspace fills the window
+   itself (56 px is the padding of the page around it), so the page ends on its own background and not on a grey strip. */
+@media (min-width: 901px) {
+  :host {
+    min-height: calc(100vh - 56px);
+  }
+}
+
 .cl-wrap {
   overflow-wrap: anywhere;
 }
 
-/* The title and its «Edit» side by side; on a phone, or with a long name, «Edit» wraps under it. */
+/* What the list is on the left; while it is being set up, its path on the right, where the header had nothing. */
+.ws-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px 32px;
+}
+
+/* 1360 px: beside the sidebar that leaves the name 440 px and the path the 560 px its three steps and its sentence need. */
+@media (min-width: 1360px) {
+  .ws-top--guided {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 560px);
+  }
+}
+
+.ws-head {
+  min-width: 0;
+}
+
+.ws-crumbs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  color: var(--cl-brand-deep);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
+}
+
+/* The name, its state and its «Edit» on one line; with a long name, or on a phone, they wrap under it. */
 .ws-title {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 12px;
+  gap: 8px 12px;
 }
 
 .ws-edit {
@@ -21,6 +68,32 @@
   }
 }
 
+.ws-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 10px 0 0;
+  color: var(--cl-ink-2);
+  font-size: 13px;
+}
+
+/* Its own ink: a bare `code` takes the pink of the panel theme, which read as a marked error next to the name. */
+.ws-meta__code {
+  padding: 2px 8px;
+  border: 1px solid var(--cl-line);
+  border-radius: 6px;
+  background: var(--cl-surface);
+  color: var(--cl-ink);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.ws-meta__owner strong {
+  color: var(--cl-ink);
+  font-weight: 600;
+}
+
 .ws-partial {
   margin-top: 16px;
 }
@@ -30,6 +103,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 14px;
+  margin-top: 20px;
 }
 
 /* «Updating…» next to the tabs: a word and a spinner, never colour alone. */
@@ -48,6 +122,7 @@
 
 .ws-path {
   display: block;
+  min-width: 0;
   transition: opacity 0.15s ease;
 
   &.is-busy {
@@ -56,15 +131,21 @@
   }
 }
 
+/* A list in use has no path: its empty host must not open a second row under the header. */
+.ws-top:not(.ws-top--guided) .ws-path {
+  display: none;
+}
+
 /* The panel is dimmed by a veil, not by its own opacity: an opacity on it would also dim and trap the dialogs drawn inside it. */
 .ws-panel {
   position: relative;
 }
 
+/* Over the row actions too: they stay in sight on their own layer (z-index 1) while a table scrolls. */
 .ws-veil {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 2;
   border-radius: var(--cl-radius-card);
   background: var(--cl-surface-2);
   opacity: 0.6;

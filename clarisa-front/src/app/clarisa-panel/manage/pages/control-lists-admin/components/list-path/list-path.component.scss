@@ -1,47 +1,44 @@
-/* The path of a new list. Tokens only, px only. */
+/* The path of a new list: where it stands on the first line, what that means and its one action on the second. Tokens only, px only. */
 .path {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px 28px;
-  margin: 18px 0 16px;
-  padding: 14px 18px;
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
   border: 1px solid var(--cl-line);
   border-radius: var(--cl-radius-card);
   background: var(--cl-surface);
+  box-shadow: 0 1px 2px rgba(16, 36, 28, 0.05);
 }
 
 .path__steps {
   display: flex;
   align-items: center;
+  min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* ink-2 and not ink-3 for a step to come: its name is still text to read (ink-3 is 3.9:1 on white). The dot tells the states apart. */
 .path__step {
   display: flex;
   align-items: center;
-  gap: 9px;
-  color: var(--cl-ink-3);
-  font-size: 14px;
-  font-weight: 600;
+  gap: 8px;
+  color: var(--cl-ink-2);
+  font-size: 13.5px;
+  font-weight: 500;
   white-space: nowrap;
 
   /* The line that joins a step to the next one. */
   &:not(:last-child)::after {
     content: '';
-    width: 34px;
+    width: 28px;
     height: 2px;
-    margin: 0 12px;
+    margin: 0 10px 0 2px;
     border-radius: 2px;
     background: var(--cl-line);
   }
 
   &.is-done {
-    color: var(--cl-ink-2);
-
     &::after {
       background: var(--cl-brand);
     }
@@ -55,12 +52,13 @@
 
   &.is-current {
     color: var(--cl-ink);
+    font-weight: 700;
 
     .path__dot {
       border-color: var(--cl-brand-strong);
       background: var(--cl-brand-soft);
       color: var(--cl-brand-deeper);
-      box-shadow: 0 0 0 4px var(--cl-brand-ring);
+      box-shadow: 0 0 0 3px var(--cl-brand-ring);
     }
   }
 }
@@ -69,17 +67,18 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border: 2px solid var(--cl-line);
   border-radius: 50%;
   background: var(--cl-surface);
+  color: var(--cl-ink-2);
   font-size: 12px;
   font-weight: 700;
   line-height: 1;
 
   .pi {
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 700;
   }
 }
@@ -92,20 +91,25 @@
   clip: rect(0 0 0 0);
 }
 
+/* The sentence starts under the first step and the action closes the line on the right: nothing floats in between. */
 .path__now {
   display: flex;
-  flex: 1 1 320px;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 16px;
+  justify-content: space-between;
+  gap: 10px 20px;
 }
 
 .path__text {
-  flex: 1 1 240px;
+  flex: 1 1 220px;
   margin: 0;
   color: var(--cl-ink-2);
-  font-size: 14px;
-  line-height: 1.4;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.path__action {
+  flex: none;
 }
 
 @media (max-width: 760px) {
@@ -114,11 +118,9 @@
   }
 
   .path__step {
-    font-size: 13px;
-
     &:not(:last-child)::after {
-      width: 14px;
-      margin: 0 8px;
+      width: 16px;
+      margin: 0 8px 0 0;
     }
 
     /* On a phone only the current step keeps its name; the others are their dot. */
@@ -129,5 +131,48 @@
       overflow: hidden;
       clip: rect(0 0 0 0);
     }
+  }
+}
+
+@media (max-width: 520px) {
+  /* The action takes the width of the card: a thumb finds it without aiming. Its icon stays next to its words,
+     not alone at the far left of a wide button. */
+  .path__action {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+
+  :host ::ng-deep .path__action .p-button-label {
+    flex: 0 1 auto;
+  }
+}
+
+/* A phone zoomed to 200 %: three dots and a name do not fit on one line, so the steps are read top to bottom, each with its name. */
+@media (max-width: 340px) {
+  .path__steps {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .path__step {
+    white-space: normal;
+
+    &:not(:last-child)::after {
+      content: none;
+    }
+
+    &:not(.is-current) .path__label {
+      position: static;
+      width: auto;
+      height: auto;
+      overflow: visible;
+      clip: auto;
+    }
+  }
+
+  /* The action says what it does in words: its icon gives them its room, so «Publish list» stays on one line. */
+  :host ::ng-deep .path__action .p-button-icon {
+    display: none;
   }
 }

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { ListDetail } from '../../models/control-lists.models';
+import { inSetup } from '../../utils/list-format';
 
 export type PathStepId = 'fields' | 'publish' | 'records';
 export type PathStepState = 'done' | 'current' | 'next';
@@ -23,7 +24,7 @@ export interface PathView {
 export function buildPath(list: Pick<ListDetail, 'status' | 'rows' | 'fields' | 'pending_changes'>): PathView | null {
   const hasFields = list.fields.length > 0;
   const published = list.status === 'published';
-  if (published && list.rows > 0) return null;
+  if (!inSetup(list)) return null;
 
   const current: PathStepId = !hasFields ? 'fields' : !published ? 'publish' : 'records';
   const order: PathStepId[] = ['fields', 'publish', 'records'];

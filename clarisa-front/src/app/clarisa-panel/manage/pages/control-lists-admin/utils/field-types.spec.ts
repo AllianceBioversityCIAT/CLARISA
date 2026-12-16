@@ -1,4 +1,4 @@
-import { foldText, freeCode, MAX_INLINE_OPTIONS, optionsProblem, parseOptions, typeChoices, typeName } from './field-types';
+import { foldText, freeCode, MAX_INLINE_OPTIONS, optionsProblem, parseOptions, typeChoices, typeIcon, typeName } from './field-types';
 
 describe('field types on screen', () => {
   const offered = [
@@ -24,6 +24,14 @@ describe('field types on screen', () => {
     expect(typeName('relation', 'Relation to another list')).toBe('Options');
     expect(typeName('geo', 'Coordinates')).toBe('Coordinates');
     expect(typeName('geo', null)).toBe('geo');
+  });
+
+  it('draws a type with the icon of the picker, and a plain dot for a type it does not know', () => {
+    const choices = typeChoices(offered);
+    expect(typeIcon('relation')).toBe(choices.find(c => c.value === 'relation')?.icon);
+    expect(typeIcon('text')).toBe('pi-minus');
+    expect(typeIcon('geo')).toBe(choices.find(c => c.value === 'geo')?.icon);
+    expect(typeIcon('geo')).toBe('pi-circle');
   });
 });
 

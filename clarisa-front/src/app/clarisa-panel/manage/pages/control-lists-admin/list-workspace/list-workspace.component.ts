@@ -6,7 +6,7 @@ import { catchError, map, takeUntil } from 'rxjs/operators';
 import { ControlListsApiService } from '../services/control-lists-api.service';
 import { FieldTypeOption, ListDetail, ListRow, OwnerRole, ReloadReason } from '../models/control-lists.models';
 import { readApiError } from '../utils/api-error';
-import { ownerLabel, statusLabel } from '../utils/list-format';
+import { inSetup, ownerLabel, statusLabel } from '../utils/list-format';
 import { CONTROL_LISTS_URL } from '../utils/routes';
 
 export type WorkspaceTab = 'fields' | 'records' | 'endpoint';
@@ -111,6 +111,11 @@ export class ListWorkspaceComponent implements OnInit, OnDestroy {
 
   get published(): boolean {
     return this.detail?.status === 'published';
+  }
+
+  /** The path of a new list is on screen: the header gives it the room on its right. */
+  get guided(): boolean {
+    return !!this.detail && inSetup(this.detail);
   }
 
   get partsText(): string {

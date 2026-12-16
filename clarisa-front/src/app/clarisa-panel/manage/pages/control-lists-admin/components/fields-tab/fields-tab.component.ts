@@ -5,7 +5,7 @@ import { FieldRow, FieldTypeOption, ListDetail, ListRow, ReloadReason } from '..
 import { relationTargets } from '../../utils/list-format';
 import { isOn } from '../../utils/record-values';
 import { readApiError } from '../../utils/api-error';
-import { typeName } from '../../utils/field-types';
+import { typeIcon, typeName } from '../../utils/field-types';
 import { filterableBy } from '../../utils/field-rules';
 import { CONTROL_LISTS_URL } from '../../utils/routes';
 
@@ -26,6 +26,7 @@ export class FieldsTabComponent implements OnChanges, OnDestroy {
 
   readonly isOn = isOn;
   readonly typeName = typeName;
+  readonly typeIcon = typeIcon;
   readonly url = CONTROL_LISTS_URL;
   /** Codes of the lists this user sees; a new options list needs a free one. */
   takenCodes: string[] = [];
