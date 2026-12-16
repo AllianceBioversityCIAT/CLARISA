@@ -1,7 +1,7 @@
 <header class="panel-head">
   <div class="panel-head__text">
     <h2 class="panel-head__title">Records</h2>
-    <p class="panel-head__desc">Deactivated records leave the public list but stay readable by their id.</p>
+    <p class="panel-head__desc">The entries of this list. Deactivating one takes it off the public list without deleting it.</p>
   </div>
   <div class="rt-actions" *ngIf="published">
     <button
@@ -19,8 +19,8 @@
 
 <section class="cl-state" *ngIf="!published">
   <i class="pi pi-lock cl-state__icon" aria-hidden="true"></i>
-  <h3 class="cl-state__title">Publish the list to start adding records.</h3>
-  <p class="cl-state__text">Its table is created when you publish it.</p>
+  <h3 class="cl-state__title">This list is still a draft</h3>
+  <p class="cl-state__text">Its records are added here once the list is published.</p>
 </section>
 
 <section class="cl-state" *ngIf="published && error" role="alert">
@@ -37,7 +37,8 @@
     [rowTrackBy]="trackRecord"
     dataKey="id"
     [rows]="10"
-    [paginator]="true"
+    [(first)]="first"
+    [paginator]="rows.length > rowsPerPage[0]"
     [rowsPerPageOptions]="rowsPerPage"
     styleClass="p-datatable-sm admin-table"
     [style]="tableMin"
@@ -46,7 +47,7 @@
       <div class="admin-table-toolbar">
         <span class="p-input-icon-left">
           <i class="pi pi-search" aria-hidden="true"></i>
-          <input pInputText type="text" placeholder="Search records" aria-label="Search records" [(ngModel)]="search" (ngModelChange)="recompute()" />
+          <input pInputText type="text" placeholder="Search records" aria-label="Search records" [(ngModel)]="search" (ngModelChange)="onSearch()" />
         </span>
         <nav class="admin-tabs" role="group" aria-label="Status filter">
           <button
@@ -60,7 +61,7 @@
             <span class="admin-tabs__count">{{ counts[option.id] }}</span>
           </button>
         </nav>
-        <span class="admin-table-toolbar__count">{{ rows.length }} shown</span>
+        <span class="admin-table-toolbar__count" role="status">{{ rows.length }} shown</span>
       </div>
     </ng-template>
 
@@ -141,7 +142,8 @@
             </ng-container>
             <ng-template #filtered>
               <strong>No records match</strong>
-              <span>Change the status filter or the search to see others.</span>
+              <span>Change the search or the status filter to see others.</span>
+              <button *ngIf="search.trim()" pButton type="button" label="Clear search" class="btn-ghost p-button-sm" (click)="clearSearch()"></button>
             </ng-template>
           </div>
         </td>

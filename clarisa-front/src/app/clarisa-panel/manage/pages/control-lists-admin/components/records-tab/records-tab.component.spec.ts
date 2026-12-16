@@ -1,8 +1,23 @@
-import { NO_ERRORS_SCHEMA, SimpleChange } from '@angular/core';
+import { Component, ContentChildren, EventEmitter, Input, NO_ERRORS_SCHEMA, Output, QueryList, SimpleChange } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { FormsModule } from '@angular/forms';
+import { By } from '@angular/platform-browser';
+import { PrimeTemplate, SharedModule } from 'primeng/api';
 import { of, throwError } from 'rxjs';
 import { ControlListsApiService } from '../../services/control-lists-api.service';
 import { RecordsTabComponent } from './records-tab.component';
+
+/** PrimeNG's table as far as paging goes: it draws the toolbar and follows `first` both ways. */
+@Component({ selector: 'p-table', template: `<ng-container *ngTemplateOutlet="named('caption')"></ng-container>` })
+class PagedTableStub {
+  @Input() value: unknown[] = [];
+  @Input() first = 0;
+  @Output() firstChange = new EventEmitter<number>();
+  @ContentChildren(PrimeTemplate) templates!: QueryList<PrimeTemplate>;
+  named(name: string) {
+    return this.templates?.find(t => t.getType() === name)?.template ?? null;
+  }
+}
 
 const f = (code: string, type: string, over: object = {}) => ({
   id: code.length,
@@ -34,6 +49,71 @@ describe('RecordsTabComponent', () => {
   const published = (fields: object[]) => ({ code: 'varieties', status: 'published', fields });
 
   beforeEach(() => jest.clearAllMocks());
+
+  describe('the page on screen after a search or a filter', () => {
+    const thirty = () =>
+      of(Array.from({ length: 30 }, (_, i) => ({ id: i + 1, name: i === 1 ? 'Common bean' : `Variety ${i + 1}`, is_active: i !== 0 })));
+
+    it('goes back to the first page when the search changes (on page 3, a search with one match left an empty table)', () => {
+      api.records.mockReturnValue(thirty());
+      const c = create(published([f('name', 'text')]));
+      c.first = 20;
+      c.search = 'bean';
+      c.onSearch();
+      expect(c.rows.map(r => r.id)).toEqual([2]);
+      expect(c.first).toBe(0);
+    });
+
+    it('goes back to the first page when the status filter changes', () => {
+      api.records.mockReturnValue(thirty());
+      const c = create(published([f('name', 'text')]));
+      c.first = 20;
+      c.setFilter('inactive');
+      expect(c.rows.map(r => r.id)).toEqual([1]);
+      expect(c.first).toBe(0);
+    });
+
+    it('keeps the page when the records are read again and that page still exists, and leaves it when it does not', () => {
+      api.records.mockReturnValue(thirty());
+      const c = create(published([f('name', 'text')]));
+      c.first = 20;
+      c.onWritten();
+      expect(c.first).toBe(20);
+      api.records.mockReturnValue(of([{ id: 1, name: 'Maize', is_active: true }]));
+      c.onWritten();
+      expect(c.first).toBe(0);
+    });
+
+    it('on the real template: the table reports its page, and typing a search sends it back to the first one', async () => {
+      api.records.mockReturnValue(thirty());
+      TestBed.resetTestingModule();
+      await TestBed.configureTestingModule({
+        declarations: [RecordsTabComponent, PagedTableStub],
+        imports: [FormsModule, SharedModule],
+        providers: [{ provide: ControlListsApiService, useValue: api }],
+        schemas: [NO_ERRORS_SCHEMA]
+      }).compileComponents();
+      const fixture = TestBed.createComponent(RecordsTabComponent);
+      const detail = published([f('name', 'text')]);
+      fixture.componentInstance.detail = detail as never;
+      fixture.componentInstance.ngOnChanges({ detail: new SimpleChange(undefined, detail, true) });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const table = fixture.debugElement.query(By.directive(PagedTableStub)).componentInstance as PagedTableStub;
+      table.firstChange.emit(20);
+      fixture.detectChanges();
+      expect(fixture.componentInstance.first).toBe(20);
+      expect(table.first).toBe(20);
+
+      const input = fixture.nativeElement.querySelector('input[aria-label="Search records"]') as HTMLInputElement;
+      input.value = 'bean';
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(fixture.componentInstance.rows.map(r => r.id)).toEqual([2]);
+      expect(table.first).toBe(0);
+    });
+  });
 
   it('does not read anything for a draft list', () => {
     const c = create({ code: 'varieties', status: 'draft', fields: [f('name', 'text', { status: 'draft' })] });
