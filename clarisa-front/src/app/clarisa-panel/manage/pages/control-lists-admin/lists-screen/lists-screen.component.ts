@@ -9,10 +9,18 @@ import { ownerLabel, relationCount, shortDate, statusLabel } from '../utils/list
 import { CONTROL_LISTS_URL } from '../utils/routes';
 
 export type ListsState = 'loading' | 'ready' | 'off' | 'forbidden' | 'error';
+export type ListFilter = 'all' | 'published' | 'draft';
 
 export interface ListViewRow extends ListRow {
   /** `undefined` while its detail loads, `null` when it failed. */
   counts?: ListCounts | null;
+  /** The code cut after each underscore: a long one wraps there, never in the middle of a word. */
+  codeParts: string[];
+}
+
+/** `abc_projects_type` → `abc_`, `projects_`, `type`. */
+export function codeParts(code: string): string[] {
+  return (code ?? '').match(/[^_]+_*|_+/g) ?? [];
 }
 
 @Component({
@@ -23,7 +31,19 @@ export interface ListViewRow extends ListRow {
 export class ListsScreenComponent implements OnInit, OnDestroy {
   state: ListsState = 'loading';
   errorMessage = '';
+  /** Every list the back answered. */
+  all: ListViewRow[] = [];
+  /** The lists on screen: `all` through the search and the status filter. */
   rows: ListViewRow[] = [];
+  filter: ListFilter = 'all';
+  search = '';
+  /** First row of the page on screen: a new search or filter goes back to the first page. */
+  first = 0;
+  readonly filters: { id: ListFilter; label: string }[] = [
+    { id: 'all', label: 'All' },
+    { id: 'published', label: 'Published' },
+    { id: 'draft', label: 'Draft' }
+  ];
   owners: OwnerRole[] = [];
   /** The last read of the roles failed: «New list» says so and offers to read them again. */
   ownersFailed = false;
@@ -92,7 +112,8 @@ export class ListsScreenComponent implements OnInit, OnDestroy {
         next: ({ lists, owners }) => {
           this.owners = Array.isArray(owners.owners) ? owners.owners : [];
           this.ownersFailed = owners.failed;
-          this.rows = (Array.isArray(lists) ? lists : []).map(l => ({ ...l }));
+          this.all = (Array.isArray(lists) ? lists : []).map(l => ({ ...l, codeParts: codeParts(l.code) }));
+          this.recompute();
           this.state = 'ready';
           this.loadCounts();
         },
@@ -106,8 +127,8 @@ export class ListsScreenComponent implements OnInit, OnDestroy {
 
   /** Fields, records and relations of each list, after the table is already on screen. */
   private loadCounts(): void {
-    if (!this.rows.length) return;
-    const rows = this.rows;
+    if (!this.all.length) return;
+    const rows = this.all;
     forkJoin(
       rows.map(r =>
         this.api.list(r.id).pipe(
@@ -120,8 +141,45 @@ export class ListsScreenComponent implements OnInit, OnDestroy {
       .subscribe(counts => rows.forEach((r, i) => (r.counts = counts[i])));
   }
 
+  get counts(): Record<ListFilter, number> {
+    const published = this.all.filter(l => l.status === 'published').length;
+    return { all: this.all.length, published, draft: this.all.length - published };
+  }
+
+  get filtering(): boolean {
+    return this.filter !== 'all' || this.search.trim() !== '';
+  }
+
+  setFilter(filter: ListFilter): void {
+    this.filter = filter;
+    this.recompute();
+  }
+
+  clearFilters(): void {
+    this.filter = 'all';
+    this.search = '';
+    this.recompute();
+  }
+
+  /** The search looks at what a person reads in the row: name, code, description and owner. */
+  recompute(): void {
+    const needle = this.search.trim().toLowerCase();
+    this.rows = this.all.filter(l => {
+      if (this.filter !== 'all' && l.status !== this.filter) return false;
+      return !needle || [l.name, l.code, l.description ?? '', this.owner(l)].join(' ').toLowerCase().includes(needle);
+    });
+    // Fewer rows than the page that was open would leave an empty table.
+    this.first = 0;
+  }
+
+  /** What the role is, in words; its acronym alone ("SA") says nothing to someone outside the team. */
   owner(row: ListRow): string {
-    return ownerLabel(this.owners, row.owner_role_id);
+    const role = this.owners.find(o => o.id === row.owner_role_id);
+    return role?.description?.trim() || ownerLabel(this.owners, row.owner_role_id);
+  }
+
+  ownerAcronym(row: ListRow): string | null {
+    return this.owners.find(o => o.id === row.owner_role_id)?.acronym ?? null;
   }
 
   open(row: ListRow): void {

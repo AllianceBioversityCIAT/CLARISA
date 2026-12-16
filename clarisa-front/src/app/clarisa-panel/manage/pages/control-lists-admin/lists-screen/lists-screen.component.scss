@@ -1,7 +1,7 @@
 /* Long names and descriptions in the lists table. Tokens only, px only. */
 @use '../components/table-tablet';
 
-/* 768 px of declared columns + 182 px for the name = 950 px (the room beside the sidebar at 1280 px): the name never collapses, the table scrolls instead. */
+/* 784 px of declared columns + 166 px for the name = 950 px (the room beside the sidebar at 1280 px): the name never collapses, the table scrolls instead. */
 @include table-tablet.wide-table(950px);
 
 /* The full text stays in the `title`; the row keeps its height however long the description is. */
@@ -13,4 +13,20 @@
   line-clamp: 2;
   /* ink-3 on the hovered row (surface-2) is about 3.7:1: this text carries information. */
   color: var(--cl-ink-2);
+}
+
+/* A long code wraps after an underscore (the template marks them), and each line keeps the whole chip. */
+.ls-code {
+  word-break: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* The owner is words now: they wrap between words, never inside one (the shared table lets a cell break anywhere). */
+@media (min-width: 721px) {
+  :host ::ng-deep .admin-table.p-datatable .p-datatable-tbody > tr > td.ls-owner {
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
 }

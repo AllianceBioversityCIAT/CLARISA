@@ -3,7 +3,7 @@
     <span class="admin-page__eyebrow">Manage</span>
     <h1 class="admin-page__title">Control lists</h1>
     <p class="admin-page__hint">
-      Lists an administrative team creates and publishes without a deploy. Each published list gets a public read address.
+      Reference lists your team creates and keeps up to date here. Once published, any system can read a list at its public address.
     </p>
   </div>
   <div class="admin-page__aside" *ngIf="state === 'ready'">
@@ -35,14 +35,14 @@
   <button pButton type="button" label="Retry" icon="pi pi-refresh" class="btn-ghost" (click)="load()"></button>
 </section>
 
-<section class="cl-state" *ngIf="state === 'ready' && !rows.length">
+<section class="cl-state" *ngIf="state === 'ready' && !all.length">
   <i class="pi pi-list cl-state__icon" aria-hidden="true"></i>
   <h2 class="cl-state__title">No control lists yet</h2>
   <p class="cl-state__text">Create a list, define its fields, publish it, and it gets a public address any system can read.</p>
   <button pButton type="button" label="New list" icon="pi pi-plus" class="btn-brand" (click)="openNew()"></button>
 </section>
 
-<section class="panel-card" *ngIf="state === 'ready' && rows.length">
+<section class="panel-card" *ngIf="state === 'ready' && all.length">
   <p-table
     [value]="rows"
     [rowTrackBy]="trackRow"
@@ -50,16 +50,39 @@
     sortField="name"
     [sortOrder]="1"
     [rows]="10"
-    [paginator]="true"
+    [(first)]="first"
+    [paginator]="rows.length > rowsPerPage[0]"
     [rowsPerPageOptions]="rowsPerPage"
     styleClass="p-datatable-sm admin-table"
     responsiveLayout="scroll">
+    <ng-template pTemplate="caption">
+      <div class="admin-table-toolbar">
+        <span class="p-input-icon-left">
+          <i class="pi pi-search" aria-hidden="true"></i>
+          <input pInputText type="text" placeholder="Search lists" aria-label="Search lists" [(ngModel)]="search" (ngModelChange)="recompute()" />
+        </span>
+        <nav class="admin-tabs" role="group" aria-label="Status filter">
+          <button
+            *ngFor="let option of filters"
+            type="button"
+            class="admin-tabs__item"
+            [class.is-active]="filter === option.id"
+            [attr.aria-pressed]="filter === option.id"
+            (click)="setFilter(option.id)">
+            <span>{{ option.label }}</span>
+            <span class="admin-tabs__count">{{ counts[option.id] }}</span>
+          </button>
+        </nav>
+        <span class="admin-table-toolbar__count" role="status">{{ rows.length }} shown</span>
+      </div>
+    </ng-template>
+
     <ng-template pTemplate="header">
       <tr>
         <th scope="col" class="cl-flex-col" pSortableColumn="name">Name <p-sortIcon field="name"></p-sortIcon></th>
         <th scope="col" pSortableColumn="code" style="width: 130px">Code <p-sortIcon field="code"></p-sortIcon></th>
         <th scope="col" pSortableColumn="status" style="width: 118px">Status <p-sortIcon field="status"></p-sortIcon></th>
-        <th scope="col" style="width: 90px">Owner</th>
+        <th scope="col" style="width: 106px">Owner</th>
         <th scope="col" style="width: 70px">Fields</th>
         <th scope="col" style="width: 80px">Records</th>
         <th scope="col" style="width: 95px">Linked lists</th>
@@ -75,14 +98,16 @@
           <span class="cell-sub ls-desc" *ngIf="row.description" [attr.title]="row.description">{{ row.description }}</span>
         </td>
         <td data-label="Code">
-          <code class="cl-mono">{{ row.code }}</code>
+          <code class="cl-mono ls-code"
+            ><ng-container *ngFor="let part of row.codeParts; let last = last">{{ part }}<wbr *ngIf="!last" /></ng-container
+          ></code>
         </td>
         <td data-label="Status">
           <span class="cl-chip" [ngClass]="'cl-chip--' + row.status"
             ><span class="cl-chip__dot" aria-hidden="true"></span>{{ statusLabel(row) }}</span
           >
         </td>
-        <td data-label="Owner">{{ owner(row) }}</td>
+        <td data-label="Owner" class="ls-owner" [attr.title]="ownerAcronym(row)">{{ owner(row) }}</td>
         <td data-label="Fields" class="cell-num">{{ row.counts === undefined ? '…' : row.counts ? row.counts.fields : '—' }}</td>
         <td data-label="Records" class="cell-num">{{ row.counts === undefined ? '…' : row.counts ? row.counts.records : '—' }}</td>
         <td data-label="Linked lists" class="cell-num">{{ row.counts === undefined ? '…' : row.counts ? row.counts.relations : '—' }}</td>
@@ -96,6 +121,18 @@
               class="p-button-text p-button-sm"
               [attr.aria-label]="'Open ' + row.name"
               (click)="open(row); $event.stopPropagation()"></button>
+          </div>
+        </td>
+      </tr>
+    </ng-template>
+
+    <ng-template pTemplate="emptymessage">
+      <tr>
+        <td colspan="9">
+          <div class="cl-empty-row">
+            <strong>No lists match</strong>
+            <span>Change the search or the status filter to see others.</span>
+            <button pButton type="button" label="Clear filters" class="btn-ghost p-button-sm" (click)="clearFilters()"></button>
           </div>
         </td>
       </tr>
