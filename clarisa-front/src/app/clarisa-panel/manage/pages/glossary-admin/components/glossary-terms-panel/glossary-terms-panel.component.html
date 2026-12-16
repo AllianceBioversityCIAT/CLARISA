@@ -77,8 +77,11 @@
 <section class="choose-group" *ngIf="!currentGroup" aria-live="polite">
   <i class="pi pi-folder-open choose-group__icon" aria-hidden="true"></i>
   <h2 class="choose-group__title">{{ groupsLoading ? 'Loading the groups…' : 'Choose a group first' }}</h2>
-  <p class="choose-group__text" *ngIf="!groupsLoading && !groupsError">
+  <p class="choose-group__text" *ngIf="!groupsLoading && !groupsError && groups.length">
     Terms live in groups. Pick one in <strong>Group</strong> above to see its terms and add new ones.
+  </p>
+  <p class="choose-group__text" *ngIf="!groupsLoading && !groupsError && !groups.length">
+    There are no groups yet. Create one with <strong>New group</strong>.
   </p>
   <button
     *ngIf="groupsError && !groupsLoading"
@@ -87,7 +90,7 @@
     label="Try again"
     icon="pi pi-refresh"
     class="p-button-outlined p-button-sm"
-    (click)="loadGroups()"></button>
+    (click)="retryGroups()"></button>
 </section>
 
 <div class="glossary-filters glossary-controls" *ngIf="currentGroup">

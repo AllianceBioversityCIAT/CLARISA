@@ -140,6 +140,24 @@ describe('GlossaryTermsPanelComponent — groups and dynamic fields', () => {
     expect(again.terms).toEqual([]);
   });
 
+  it('Try again after a failed groups request reopens the group the page kept', () => {
+    groupsApi['getGroups'].mockReturnValueOnce(new Observable<never>(subscriber => subscriber.error({ status: 500 })));
+    const again = new GlossaryTermsPanelComponent(
+      api as unknown as ManageApiService,
+      new FormBuilder(),
+      { add } as unknown as MessageService,
+      { confirm: jest.fn() } as unknown as ConfirmationService,
+      groupsApi as unknown as GlossaryGroupsApiService
+    );
+    again.groupCode = 'methods';
+    again.ngOnInit();
+    expect(again.selectedGroupCode).toBeNull();
+    expect(again.groupsError).not.toBe('');
+
+    again.retryGroups();
+    expect(again.selectedGroupCode).toBe('methods');
+  });
+
   it('names the chosen group on the add button and in the dialog title', () => {
     select('glossary');
     expect(component.addTermLabel).toBe('Add term to prms-glossary');

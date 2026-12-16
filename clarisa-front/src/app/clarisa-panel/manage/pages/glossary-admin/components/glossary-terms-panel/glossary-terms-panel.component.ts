@@ -328,6 +328,11 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
     });
   }
 
+  /** «Try again» after the groups failed: the group the page kept still opens once they load. */
+  retryGroups(): void {
+    this.loadGroups(this.selectedGroupCode ?? this.groupCode ?? undefined);
+  }
+
   /** Derived flags are fields, not getters: the template reads them on every pass. */
   private refreshGroupState(): void {
     this.currentGroup = this.groups.find(group => group.code === this.selectedGroupCode) ?? null;
