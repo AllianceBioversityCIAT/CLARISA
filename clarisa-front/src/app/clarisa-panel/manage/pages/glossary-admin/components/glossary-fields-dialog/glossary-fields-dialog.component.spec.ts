@@ -74,6 +74,37 @@ describe('GlossaryFieldsDialogComponent', () => {
     expect(component.fields).toEqual([]);
   });
 
+  // Yeck 16-dic-2026: «¿por qué sale use an existing field? Yo creo que es mejor crear uno nuevo, normalmente un grupo es único».
+  it('adding a field opens on "Create a new field"', () => {
+    component.openAdd();
+    expect(component.addMode).toBe('new');
+  });
+
+  // Yeck 16-dic-2026: the type is chosen as in Control lists («debería ser igual para llevar la línea gráfica»).
+  it('a new field has no type until one is picked, and cannot be created without it', () => {
+    component.openAdd();
+    component.newForm.patchValue({ label: 'Review date' });
+    expect(component.newForm.get('type')!.value).toBeNull();
+    expect(component.typeOpen).toBe(true);
+    component.submitAdd();
+    expect(api.addField).not.toHaveBeenCalled();
+
+    component.pickType('date');
+    expect(component.typeOpen).toBe(false);
+    expect(component.chosenType?.value).toBe('date');
+    component.submitAdd();
+    expect(api.addField).toHaveBeenCalledWith('methods', { create: { label: 'Review date', code: 'review_date', type: 'date', required: false } });
+  });
+
+  it('"Change" opens the type picker again, and picking a list type asks for its options', () => {
+    component.openAdd();
+    component.pickType('text');
+    component.reopenTypes();
+    expect(component.typeOpen).toBe(true);
+    component.pickType('list');
+    expect(component.newNeedsList).toBe(true);
+  });
+
   it('offers only the schema fields the group does not have yet', () => {
     component.openAdd();
 
@@ -123,6 +154,7 @@ describe('GlossaryFieldsDialogComponent', () => {
   it('links an existing field with its required flag', () => {
     (api.getSchemaFields as jest.Mock).mockReturnValue(of([{ id: 10, code: 'doi', label: 'DOI', type: 'url', list_code: null, help: null }]));
     component.openAdd();
+    component.setAddMode('existing');
     component.existingForm.patchValue({ field_code: 'doi', required: true });
     component.submitAdd();
 

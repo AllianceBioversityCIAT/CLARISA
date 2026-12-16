@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, OnDestroy, Output } from '@angular/core';
+import { Component, ElementRef, EventEmitter, Input, OnDestroy, Output, ViewChild } from '@angular/core';
 import { FormBuilder, FormGroup, ValidationErrors, Validators } from '@angular/forms';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { Observable, Subscription } from 'rxjs';
@@ -11,7 +11,16 @@ import {
   GlossarySchemaField
 } from '../../services/glossary-groups-api.service';
 import { apiErrorMessage } from '../../utils/api-error-message';
-import { FIELD_TYPE_LABELS, PORTFOLIOS_FIELD, SUPPORTED_FIELD_TYPES, isListType, parseLines, slugifyFieldCode } from '../../utils/dynamic-fields';
+import {
+  FIELD_TYPE_CHOICES,
+  FIELD_TYPE_LABELS,
+  FieldTypeChoice,
+  PORTFOLIOS_FIELD,
+  isListType,
+  parseLines,
+  slugifyFieldCode
+} from '../../utils/dynamic-fields';
+import { GlossaryFieldTypePickerComponent } from '../glossary-field-type-picker/glossary-field-type-picker.component';
 
 type View = 'list' | 'add' | 'edit';
 type AddMode = 'existing' | 'new';
@@ -47,7 +56,10 @@ export class GlossaryFieldsDialogComponent implements OnDestroy {
 
   fields: GlossaryEffectiveField[] = [];
   view: View = 'list';
-  addMode: AddMode = 'existing';
+  // A group usually needs fields of its own, so adding one starts on "Create a new field" (Yeck 2026-12-16).
+  addMode: AddMode = 'new';
+  /** The type picker is open until a type is chosen; then a compact row with «Change» replaces it, as in Control lists. */
+  typeOpen = true;
   listSource: ListSource = 'pick';
   saving = false;
   loadingCatalog = false;
@@ -57,7 +69,7 @@ export class GlossaryFieldsDialogComponent implements OnDestroy {
   fieldLists: GlossaryFieldList[] = [];
   editing: GlossaryEffectiveField | null = null;
 
-  readonly typeOptions = SUPPORTED_FIELD_TYPES.map(value => ({ value, label: FIELD_TYPE_LABELS[value] }));
+  readonly typeChoices = FIELD_TYPE_CHOICES;
   readonly typeLabels = FIELD_TYPE_LABELS;
   readonly inheritedTip = 'Inherited from a parent group. Edit or remove it there.';
   readonly lockedTip = 'This field is built in and cannot be changed or removed.';
@@ -68,6 +80,8 @@ export class GlossaryFieldsDialogComponent implements OnDestroy {
   /** Stops the auto-generated code once the person typed their own. */
   private codeEdited = false;
   private readonly subscriptions = new Subscription();
+  @ViewChild('changeType') private changeTypeButton?: ElementRef<HTMLButtonElement>;
+  @ViewChild(GlossaryFieldTypePickerComponent) private typePicker?: GlossaryFieldTypePickerComponent;
 
   constructor(
     private readonly _api: GlossaryGroupsApiService,
@@ -84,7 +98,8 @@ export class GlossaryFieldsDialogComponent implements OnDestroy {
       {
         label: ['', [Validators.required, Validators.maxLength(255)]],
         code: ['', [Validators.required, Validators.pattern(/^[a-z][a-z0-9_]*$/), Validators.maxLength(100)]],
-        type: ['text' as GlossaryFieldType, [Validators.required]],
+        // No type until one is picked, as in Control lists: the picker asks «What will it hold?».
+        type: [null as GlossaryFieldType | null, [Validators.required]],
         list_code: [null as string | null],
         options_text: [''],
         help: ['', [Validators.maxLength(500)]],
@@ -146,11 +161,12 @@ export class GlossaryFieldsDialogComponent implements OnDestroy {
 
   openAdd(): void {
     this.view = 'add';
-    this.addMode = 'existing';
+    this.addMode = 'new';
+    this.typeOpen = true;
     this.listSource = 'pick';
     this.codeEdited = false;
     this.existingForm.reset({ field_code: null, required: false });
-    this.newForm.reset({ label: '', code: '', type: 'text', list_code: null, options_text: '', help: '', required: false });
+    this.newForm.reset({ label: '', code: '', type: null, list_code: null, options_text: '', help: '', required: false });
     this.loadCatalog();
   }
 
@@ -204,6 +220,29 @@ export class GlossaryFieldsDialogComponent implements OnDestroy {
 
   onTypeChange(): void {
     this.newForm.updateValueAndValidity();
+  }
+
+  get chosenType(): FieldTypeChoice | null {
+    return FIELD_TYPE_CHOICES.find(choice => choice.value === this.newForm.get('type')!.value) ?? null;
+  }
+
+  /** Arrow keys over the picker: the type changes, the picker stays open. */
+  setType(type: string): void {
+    this.newForm.get('type')!.setValue(type);
+    this.onTypeChange();
+  }
+
+  /** A click (or Enter) on a type: chosen, and the picker folds into the compact row. */
+  pickType(type: string): void {
+    this.setType(type);
+    this.typeOpen = false;
+    setTimeout(() => this.changeTypeButton?.nativeElement.focus());
+  }
+
+  /** «Change»: the whole picker again, with the keyboard on the type that was chosen. */
+  reopenTypes(): void {
+    this.typeOpen = true;
+    setTimeout(() => this.typePicker?.focusChosen());
   }
 
   /** `list` / `multi_list` need either an existing list or at least one typed option. */
