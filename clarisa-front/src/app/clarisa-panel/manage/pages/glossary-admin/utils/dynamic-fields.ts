@@ -174,5 +174,6 @@ export function syncTypedDate(event: Event | null | undefined, control: Abstract
     return;
   }
   control.setValue(text);
+  control.markAsDirty();
   control.markAsTouched();
 }

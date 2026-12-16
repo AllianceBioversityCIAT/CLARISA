@@ -228,6 +228,8 @@ describe('GlossaryTermsPanelComponent — search, filters and feedback', () => {
     expect(control.value).toBe('15/01/2026');
     expect(control.invalid).toBe(true);
     expect(control.touched).toBe(true);
+    // PrimeNG paints the red border on ng-dirty + ng-invalid, same as a typed link
+    expect(control.dirty).toBe(true);
 
     const ok = new FormControl('2026-01-15');
     syncTypedDate({ target: { value: '2026-01-15' } } as unknown as Event, ok);
