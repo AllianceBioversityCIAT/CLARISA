@@ -2,12 +2,26 @@ import { of } from 'rxjs';
 import { FormBuilder } from '@angular/forms';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { GlossaryTermsPanelComponent } from './glossary-terms-panel.component';
+import { field } from '../../utils/dynamic-fields.testing';
 import { GlossaryGroupsApiService } from '../../services/glossary-groups-api.service';
 
 import { ManageApiService } from '../../../../services/manage-api.service';
 
-/** No groups answered: the panel falls back to the default group, as it behaved before groups existed. */
-const groupsApiStub = { getGroups: () => of([]) } as unknown as GlossaryGroupsApiService;
+/**
+ * The page has prms-glossary chosen (nothing is preselected since 16-dic-2026): these tests are about its terms.
+ * No `getTerms`, so its custom values stay unread, as before groups existed.
+ */
+const prmsGlossary = {
+  id: 1,
+  code: 'glossary',
+  label: 'prms-glossary',
+  parent_code: null,
+  depth: 1,
+  term_count: 0,
+  is_default: true,
+  fields: [field('portfolios', 'multi_list', { label: 'Portfolios', locked: true })]
+};
+const groupsApiStub = { getGroups: () => of([prmsGlossary]) } as unknown as GlossaryGroupsApiService;
 
 /** The create dialog never sends `editorial_status`: the panel always creates approved (pinned as-is, 2026-10-29). */
 describe('GlossaryTermsPanelComponent — create body contract', () => {
@@ -26,6 +40,7 @@ describe('GlossaryTermsPanelComponent — create body contract', () => {
       { confirm: jest.fn() } as unknown as ConfirmationService,
       groupsApiStub
     );
+    component.groupCode = 'glossary';
     component.ngOnInit();
   });
 

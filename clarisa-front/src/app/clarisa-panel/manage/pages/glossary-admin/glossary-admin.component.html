@@ -48,7 +48,10 @@
   </header>
 
   <main class="glossary-main">
-    <app-glossary-terms-panel *ngIf="activeSection === 'terms'" [reloadToken]="termsReloadToken"></app-glossary-terms-panel>
+    <app-glossary-terms-panel
+      *ngIf="activeSection === 'terms'"
+      [reloadToken]="termsReloadToken"
+      [(groupCode)]="termsGroupCode"></app-glossary-terms-panel>
     <app-glossary-bulk-panel *ngIf="activeSection === 'bulk'" (imported)="onImported()"></app-glossary-bulk-panel>
   </main>
 </div>

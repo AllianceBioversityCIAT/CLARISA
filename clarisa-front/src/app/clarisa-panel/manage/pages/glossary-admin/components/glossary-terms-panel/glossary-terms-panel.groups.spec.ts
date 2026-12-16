@@ -79,13 +79,90 @@ describe('GlossaryTermsPanelComponent — groups and dynamic fields', () => {
     component.onGroupChange();
   };
 
-  it('starts on the default group with the portfolio UI on', () => {
-    expect(component.selectedGroupCode).toBe('glossary');
+  // Yeck 16-dic-2026: «cuando entramos a glosario debería dejar elegir sí o sí la agrupación primero y no caer en una por defecto».
+  it('starts with no group chosen: the groups load, no terms do, and nothing is preselected', () => {
+    expect(groupsApi['getGroups']).toHaveBeenCalled();
+    expect(component.selectedGroupCode).toBeNull();
+    expect(component.currentGroup).toBeNull();
+    expect(component.isDefaultGroup).toBe(false);
+    expect(component.showPortfolios).toBe(false);
+    expect(api['getGlossaryTerms']).not.toHaveBeenCalled();
+    expect(groupsApi['getTerms']).not.toHaveBeenCalled();
+    expect(component.terms).toEqual([]);
+  });
+
+  it('does not open the term dialog before a group is chosen', () => {
+    component.openCreate();
+    expect(component.dialogVisible).toBe(false);
+  });
+
+  it('choosing prms-glossary turns the portfolio UI on and loads its terms', () => {
+    select('glossary');
     expect(component.isDefaultGroup).toBe(true);
     expect(component.showPortfolios).toBe(true);
     // Portfolios has its own control, so only the other fields are drawn dynamically.
     expect(component.dynamicFields.map(f => f.code)).toEqual(['owner']);
     expect(api['getGlossaryTerms']).toHaveBeenCalledWith('all');
+  });
+
+  it('tells the page which group was chosen, so it survives a switch to Bulk upload and back', () => {
+    const emitted: string[] = [];
+    component.groupCodeChange.subscribe(code => emitted.push(code));
+    select('methods');
+    expect(emitted).toEqual(['methods']);
+  });
+
+  it('opens on the group the page kept, without asking again', () => {
+    const again = new GlossaryTermsPanelComponent(
+      api as unknown as ManageApiService,
+      new FormBuilder(),
+      { add } as unknown as MessageService,
+      { confirm: jest.fn() } as unknown as ConfirmationService,
+      groupsApi as unknown as GlossaryGroupsApiService
+    );
+    again.groupCode = 'methods';
+    again.ngOnInit();
+    expect(again.selectedGroupCode).toBe('methods');
+    expect(groupsApi['getTerms']).toHaveBeenCalledWith('methods', 'all');
+  });
+
+  it('goes back to choosing when the kept group no longer exists', () => {
+    const again = new GlossaryTermsPanelComponent(
+      api as unknown as ManageApiService,
+      new FormBuilder(),
+      { add } as unknown as MessageService,
+      { confirm: jest.fn() } as unknown as ConfirmationService,
+      groupsApi as unknown as GlossaryGroupsApiService
+    );
+    again.groupCode = 'deleted';
+    again.ngOnInit();
+    expect(again.selectedGroupCode).toBeNull();
+    expect(again.terms).toEqual([]);
+  });
+
+  it('Try again after a failed groups request reopens the group the page kept', () => {
+    groupsApi['getGroups'].mockReturnValueOnce(new Observable<never>(subscriber => subscriber.error({ status: 500 })));
+    const again = new GlossaryTermsPanelComponent(
+      api as unknown as ManageApiService,
+      new FormBuilder(),
+      { add } as unknown as MessageService,
+      { confirm: jest.fn() } as unknown as ConfirmationService,
+      groupsApi as unknown as GlossaryGroupsApiService
+    );
+    again.groupCode = 'methods';
+    again.ngOnInit();
+    expect(again.selectedGroupCode).toBeNull();
+    expect(again.groupsError).not.toBe('');
+
+    again.retryGroups();
+    expect(again.selectedGroupCode).toBe('methods');
+  });
+
+  it('names the chosen group on the add button and in the dialog title', () => {
+    select('glossary');
+    expect(component.addTermLabel).toBe('Add term to prms-glossary');
+    component.openCreate();
+    expect(component.dialogTitle).toBe('Add term to prms-glossary');
   });
 
   it('a group without the portfolios field hides the portfolio UI and loads its terms from the groups route', () => {
@@ -150,6 +227,7 @@ describe('GlossaryTermsPanelComponent — groups and dynamic fields', () => {
   });
 
   it('the default group keeps the old create route and stores its dynamic fields with a second call', () => {
+    select('glossary');
     component.openCreate();
     component.form.patchValue({ term: 'Impact', definition: 'Change', portfolio_ids: [3] });
     component.extraGroup.patchValue({ owner: 'Team A' });
@@ -188,6 +266,7 @@ describe('GlossaryTermsPanelComponent — groups and dynamic fields', () => {
 
   it('keeps the term typed by the person when only the dynamic fields call fails', () => {
     groupsApi['setExtra'].mockReturnValue(new Observable<never>(subscriber => subscriber.error({ error: { message: 'Boom field' } })));
+    select('glossary');
     component.openCreate();
     component.form.patchValue({ term: 'Impact', definition: 'Change' });
     component.extraGroup.patchValue({ owner: 'x' });
@@ -229,7 +308,7 @@ describe('GlossaryTermsPanelComponent — groups and dynamic fields', () => {
       groupsApi['getTerms'].mockImplementation((code: string) =>
         of(code === 'glossary' ? [{ ...stored(5), group_code: 'glossary', extra: { owner: 'Ana' } }] : [stored(1)])
       );
-      component.loadTerms();
+      select('glossary');
       component.openEdit(component.terms[0]);
       expect(component.extraGroup.get('owner')!.value).toBe('Ana');
 
@@ -243,7 +322,7 @@ describe('GlossaryTermsPanelComponent — groups and dynamic fields', () => {
     it('when the dynamic values cannot be read, the dialog keeps them read-only and never sends them', () => {
       api['getGlossaryTerms'].mockReturnValue(of([defaultRow()]));
       groupsApi['getTerms'].mockImplementation(() => new Observable<never>(subscriber => subscriber.error({ status: 500 })));
-      component.loadTerms();
+      select('glossary');
       expect(component.terms).toHaveLength(1);
       component.openEdit(component.terms[0]);
       expect(component.extraGroup.disabled).toBe(true);

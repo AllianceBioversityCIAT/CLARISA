@@ -22,9 +22,15 @@
       [options]="groups"
       [disabled]="!groups.length"
       [(ngModel)]="selectedGroupCode"
-      [placeholder]="groupsLoading ? 'Loading groups…' : 'No groups available'"
+      [placeholder]="groupsLoading ? 'Loading groups…' : groups.length ? 'Choose a group' : 'No groups available'"
       (onChange)="onGroupChange()"
       (onShow)="onDropdownShow($event)">
+      <ng-template let-group pTemplate="selectedItem">
+        <span class="group-current" *ngIf="group">
+          <i class="pi pi-folder-open group-current__icon" aria-hidden="true"></i>
+          <span class="group-current__label">{{ group.label }}</span>
+        </span>
+      </ng-template>
       <ng-template let-group pTemplate="item">
         <span class="group-option" [style.padding-left.rem]="levelOf(group) * 1.1">
           <i class="pi pi-folder group-option__icon" *ngIf="levelOf(group) === 0"></i>
@@ -64,7 +70,30 @@
 
 <p class="group-bar__error" *ngIf="groupsError"><i class="pi pi-exclamation-triangle"></i> {{ groupsError }}</p>
 
-<div class="glossary-filters glossary-controls">
+<!--
+  Nothing is preselected: until a group is chosen there is no table, no filter and
+  no add button, only the prompt to pick one (Yeck 16-dic-2026).
+-->
+<section class="choose-group" *ngIf="!currentGroup" aria-live="polite">
+  <i class="pi pi-folder-open choose-group__icon" aria-hidden="true"></i>
+  <h2 class="choose-group__title">{{ groupsLoading ? 'Loading the groups…' : 'Choose a group first' }}</h2>
+  <p class="choose-group__text" *ngIf="!groupsLoading && !groupsError && groups.length">
+    Terms live in groups. Pick one in <strong>Group</strong> above to see its terms and add new ones.
+  </p>
+  <p class="choose-group__text" *ngIf="!groupsLoading && !groupsError && !groups.length">
+    There are no groups yet. Create one with <strong>New group</strong>.
+  </p>
+  <button
+    *ngIf="groupsError && !groupsLoading"
+    pButton
+    type="button"
+    label="Try again"
+    icon="pi pi-refresh"
+    class="p-button-outlined p-button-sm"
+    (click)="retryGroups()"></button>
+</section>
+
+<div class="glossary-filters glossary-controls" *ngIf="currentGroup">
   <span class="p-input-icon-left glossary-filters__search">
     <i class="pi pi-search"></i>
     <input
@@ -114,7 +143,14 @@
       pTooltip="Reload"
       aria-label="Reload"
       (click)="loadTerms()"></button>
-    <button pButton type="button" label="New term" icon="pi pi-plus" (click)="openCreate()"></button>
+    <button
+      pButton
+      type="button"
+      class="add-term"
+      [label]="addTermLabel"
+      [attr.title]="addTermLabel"
+      icon="pi pi-plus"
+      (click)="openCreate()"></button>
   </span>
 </div>
 
@@ -130,7 +166,7 @@
   <button pButton type="button" label="Show them" icon="pi pi-filter" class="p-button-sm p-button-text" (click)="showUnassigned()"></button>
 </div>
 
-<div class="panel-card">
+<div class="panel-card" *ngIf="currentGroup">
   <p-table
     [value]="filteredTerms"
     [loading]="loading"
