@@ -29,42 +29,7 @@
   }
 
   .cl-panel {
-    margin-top: 18px;
-  }
-
-  /* ---- workspace header ---- */
-  .cl-crumbs a {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: 10px;
-    color: var(--cl-brand-deep);
-    font-size: 13px;
-    font-weight: 600;
-    text-decoration: none;
-
-    &:hover,
-    &:focus-visible {
-      text-decoration: underline;
-    }
-  }
-
-  .cl-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 12px;
-    margin: 8px 0 0;
-    font-size: 13px;
-    color: var(--cl-ink-2);
-
-    .cl-mono {
-      padding: 1px 7px;
-      border: 1px solid var(--cl-line);
-      border-radius: 5px;
-      background: var(--cl-surface);
-      font-size: 12px;
-    }
+    margin-top: 16px;
   }
 
   .cl-tabs {
@@ -304,6 +269,12 @@
     color: var(--cl-ink);
   }
 
+  /* A note with an action (Retry, Check again): the action keeps its width. Squeezed beside the words on a phone,
+     its label was cut («Retr»). */
+  .cl-note--action > .p-button {
+    flex: none;
+  }
+
   .cl-address {
     display: inline-block;
     padding: 1px 6px;
@@ -364,47 +335,7 @@
     text-transform: uppercase;
   }
 
-  /* ---- danger zone ---- */
-  /* Deleting is rare: a quiet last row, not a red box under the fields. */
-  .cl-danger {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px 20px;
-    margin-top: 32px;
-    padding-top: 16px;
-    border-top: 1px solid var(--cl-line);
-  }
-
-  .cl-danger__title {
-    margin: 0 0 2px;
-    color: var(--cl-ink);
-    font-size: 14px;
-    font-weight: 600;
-  }
-
-  .cl-danger__text {
-    margin: 0;
-    color: var(--cl-ink-2);
-    font-size: 13px;
-  }
-
-  /* ---- table definition + code blocks ---- */
-  .cl-disclosure {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 36px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--cl-ink);
-    font-size: 14px;
-    font-weight: 700;
-    cursor: pointer;
-  }
-
+  /* ---- code blocks ---- */
   .cl-code {
     max-height: 320px;
     margin: 12px 0 0;
@@ -439,6 +370,24 @@
     .cl-state {
       margin: 20px 0;
       padding: 28px 18px;
+    }
+  }
+
+  /* A phone zoomed to 200 %: the words keep the line beside the icon (14 px and its gap) and the action goes under them,
+     on a line of its own where a long label can still break in two. */
+  @media (max-width: 340px) {
+    .cl-note--action {
+      flex-wrap: wrap;
+
+      > span {
+        flex: 1 1 calc(100% - 26px);
+        min-width: 0;
+      }
+
+      > .p-button {
+        flex: 0 1 auto;
+        margin-left: 24px;
+      }
     }
   }
 }

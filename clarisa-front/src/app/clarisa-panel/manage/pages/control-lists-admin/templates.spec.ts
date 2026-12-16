@@ -56,6 +56,7 @@ class DialogStub {
 })
 class TableStub {
   @Input() value: unknown[] = [];
+  @Input() styleClass = '';
   @ContentChildren(PrimeTemplate) templates!: QueryList<PrimeTemplate>;
   named(name: string) {
     return this.templates?.find(t => t.getType() === name)?.template ?? null;
@@ -614,8 +615,8 @@ describe('the dialogs as drawn', () => {
 describe('the workspace as drawn', () => {
   const detail = { ...list, fields: [field()] };
 
-  async function drawWorkspace(): Promise<ComponentFixture<ListWorkspaceComponent>> {
-    api.list.mockReturnValue(of(detail));
+  async function drawWorkspace(over: Partial<ListDetail> = {}): Promise<ComponentFixture<ListWorkspaceComponent>> {
+    api.list.mockReturnValue(of({ ...detail, ...over }));
     api.lists.mockReturnValue(of([]));
     api.types.mockReturnValue(of([{ value: 'text', label: 'Short text' }]));
     api.owners.mockReturnValue(of([{ id: 1, acronym: 'CL', description: '' }]));
@@ -693,6 +694,22 @@ describe('the workspace as drawn', () => {
     expect(edit.disabled).toBe(true);
   });
 
+  it('keeps the path beside the name while the list is being set up, and gives its room back once the list is in use', async () => {
+    const setup = await drawWorkspace();
+    expect(q(setup, '.ws-top')?.classList.contains('ws-top--guided')).toBe(true);
+    expect(q(setup, '.ws-top > app-cl-list-path.ws-path')).not.toBeNull();
+    expect(q(setup, '.ws-title .cl-chip--draft')?.textContent).toContain('Draft');
+    expect(q(setup, '.ws-meta code')?.textContent).toBe('crops');
+    expect(q(setup, '.ws-crumbs a')?.textContent).toContain('Control lists');
+
+    const noRecords = await drawWorkspace({ status: 'published', rows: 0 });
+    expect(q(noRecords, '.ws-top')?.classList.contains('ws-top--guided')).toBe(true);
+
+    const inUse = await drawWorkspace({ status: 'published', rows: 3 });
+    expect(q(inUse, '.ws-top')?.classList.contains('ws-top--guided')).toBe(false);
+    expect(q(inUse, '.ws-title .cl-chip--published')?.textContent).toContain('Published');
+  });
+
   it('shows one warning with Retry when part of the reference data could not be loaded', async () => {
     api.types.mockReturnValue(throwError(() => ({ status: 500 })));
     const f = await drawWorkspace();
@@ -702,6 +719,8 @@ describe('the workspace as drawn', () => {
     const note = q(f, '.ws-partial') as HTMLElement;
     expect(note.textContent).toContain('Part of this screen could not be loaded: the field types.');
     expect(note.textContent).toContain('Retry');
+    // The note keeps its action whole on a phone (the stylesheet never squeezes the button of a note with an action).
+    expect(note.classList.contains('cl-note--action')).toBe(true);
     api.types.mockReturnValue(of([{ value: 'text', label: 'Short text' }]));
     (note.querySelector('button') as HTMLButtonElement).click();
     f.detectChanges();
@@ -776,6 +795,7 @@ describe('the fields tab as drawn', () => {
     const check = Array.from(f.nativeElement.querySelectorAll('button')).find(b =>
       (b as HTMLElement).textContent?.includes('Check again')
     ) as HTMLButtonElement;
+    expect(check.parentElement?.classList.contains('cl-note--action')).toBe(true);
     check.click();
     expect(reasons).toEqual(['check']);
   });
@@ -808,14 +828,86 @@ describe('the fields tab as drawn', () => {
     expect(rules).toEqual([['Unique', 'Filterable'], ['Filterable'], ['—']]);
   });
 
-  it('gives Label its minimum and Actions the sticky end on a tablet, with Code and Options list trimmed', async () => {
+  it('leads a row with the icon of its type and says its status in a word, with no pill', async () => {
+    const f = await drawTab({
+      status: 'published',
+      fields: [field({ id: 1, type: 'integer', status: 'published' }), field({ id: 2, type: 'unknown_type', status: 'draft' })]
+    });
+    const icons = (Array.from(f.nativeElement.querySelectorAll('td[data-card-title] .ft-field__icon')) as HTMLElement[]).map(tile => [
+      tile.getAttribute('aria-hidden'),
+      tile.querySelector('.pi')?.className
+    ]);
+    expect(icons).toEqual([
+      ['true', 'pi pi-hashtag'],
+      ['true', 'pi pi-circle']
+    ]);
+    const states = (Array.from(f.nativeElement.querySelectorAll('td[data-label="Status"]')) as HTMLElement[]).map(td => [
+      td.textContent?.trim(),
+      td.querySelector('.ft-status')?.className,
+      td.querySelector('.cl-chip')
+    ]);
+    expect(states).toEqual([
+      ['Published', 'ft-status ft-status--published', null],
+      ['Draft', 'ft-status ft-status--draft', null]
+    ]);
+  });
+
+  it('draws no column names over a list without fields, and offers the first field there', async () => {
+    const f = await drawTab({ fields: [] });
+    expect(f.nativeElement.querySelector('thead tr')).toBeNull();
+    // Nothing to scroll sideways on a tablet: the empty table drops the minimum width of its columns.
+    const styleOf = (fx: ComponentFixture<FieldsTabComponent>) =>
+      (fx.debugElement.query(By.directive(TableStub)).componentInstance as TableStub).styleClass;
+    expect(styleOf(f)).toBe('p-datatable-sm admin-table ft-table ft-table--empty');
+    const empty = q(f, 'tbody td[colspan="6"] .ft-empty') as HTMLElement;
+    expect(empty.textContent).toContain('No fields yet');
+    const first = empty.querySelector('button') as HTMLButtonElement;
+    expect(first.textContent).toContain('Add the first field');
+    first.click();
+    expect(f.componentInstance.addVisible).toBe(true);
+
+    const locked = await drawTab({ fields: [], pending_changes: 1 });
+    expect((q(locked, '.ft-empty button') as HTMLButtonElement).disabled).toBe(true);
+    expect(styleOf(await drawTab())).toBe('p-datatable-sm admin-table ft-table');
+  });
+
+  it('keeps the table definition and deleting the list as the last rows of the tab, the definition only once published', async () => {
+    const draft = await drawTab({ status: 'draft' });
+    expect(draft.nativeElement.querySelectorAll('.ft-more > .ft-more__row').length).toBe(1);
+    expect(text(draft)).not.toContain('Table definition (SQL)');
+    const danger = q(draft, '.ft-more > .cl-danger') as HTMLElement;
+    expect(danger.getAttribute('aria-labelledby')).toBe('cl-danger-title');
+    expect(q(draft, '#cl-danger-title')?.textContent).toContain('Delete this list');
+    expect(danger.querySelector('button')?.textContent).toContain('Delete list…');
+
+    const published = await drawTab({ status: 'published' });
+    const rows = Array.from(published.nativeElement.querySelectorAll('.ft-more > .ft-more__row')) as HTMLElement[];
+    expect(rows.length).toBe(2);
+    expect(rows[0].textContent).toContain('Table definition (SQL)');
+    expect(rows[1].classList.contains('cl-danger')).toBe(true);
+  });
+
+  it('gives the field its minimum and the actions the sticky end on a tablet, with the code under the label', async () => {
     const f = await drawTab({ status: 'published' });
     const heads = Array.from(f.nativeElement.querySelectorAll('thead th')) as HTMLElement[];
     expect(heads[0].classList.contains('cl-flex-col')).toBe(true);
-    // 810 px declared + 140 px for the label = the 950 px minimum of the stylesheet (a fixed table gives the column without a width what is left).
-    expect(heads.map(h => h.style.width)).toEqual(['', '115px', '118px', '165px', '130px', '118px', '164px']);
-    expect(heads.reduce((sum, h) => sum + (parseInt(h.style.width, 10) || 0), 0)).toBe(810);
+    expect(heads.map(h => (h.textContent ?? '').trim())).toEqual(['Field', 'Type', 'Rules', 'Options list', 'Status', 'Actions']);
+    // A fixed table gives the column without a width what is left: 47 % of the table minus the 248 px of Status and the actions.
+    const widths = heads.map(h => h.style.width);
+    expect(widths).toEqual(['', '14%', '22%', '17%', '100px', '148px']);
+    const share = widths.filter(w => w.endsWith('%')).reduce((sum, w) => sum + parseFloat(w), 0);
+    const fixed = widths.filter(w => w.endsWith('px')).reduce((sum, w) => sum + parseInt(w, 10), 0);
+    expect([share, fixed]).toEqual([53, 248]);
+    // At the 930 px minimum of the stylesheet the field keeps 189 px: its 30 px icon, the gap and a label of two words.
+    expect(Math.floor((930 * (100 - share)) / 100 - fixed)).toBe(189);
     expect(heads[heads.length - 1].classList.contains('cl-sticky-end')).toBe(true);
+    // The header of the actions is read out, not drawn.
+    expect(heads[heads.length - 1].querySelector('.cl-sr-only')?.textContent).toBe('Actions');
+    // The code is no column of its own any more: it is the second line of the field.
+    const first = f.nativeElement.querySelector('tbody tr:first-child > td') as HTMLElement;
+    expect(first.querySelector('.cell-primary')?.textContent?.trim()).toBe(f.componentInstance.detail.fields[0].label);
+    expect(first.querySelector('code')?.textContent?.trim()).toBe(f.componentInstance.detail.fields[0].code);
+    expect(first.getAttribute('data-card-title')).not.toBeNull();
     const cells = Array.from(f.nativeElement.querySelectorAll('tbody tr:first-child > td')) as HTMLElement[];
     expect(cells[0].classList.contains('cl-flex-col')).toBe(true);
     expect(cells[cells.length - 1].classList.contains('cl-sticky-end')).toBe(true);

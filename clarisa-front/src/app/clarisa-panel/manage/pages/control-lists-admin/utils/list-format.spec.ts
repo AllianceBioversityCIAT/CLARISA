@@ -1,5 +1,5 @@
 import { FieldRow, ListRow } from '../models/control-lists.models';
-import { shortDate, filterableFields, ownerLabel, relationCount, relationTargets, statusLabel } from './list-format';
+import { shortDate, filterableFields, inSetup, ownerLabel, relationCount, relationTargets, statusLabel } from './list-format';
 
 const f = (over: Partial<FieldRow>): FieldRow =>
   ({ type: 'text', is_indexed: 0, is_unique: 0, is_required: 0, status: 'published', ...over }) as FieldRow;
@@ -16,6 +16,12 @@ describe('list format', () => {
     expect(relationCount([f({ type: 'relation' }), f({}), f({ type: 'relation' })])).toBe(2);
     expect(statusLabel({ status: 'draft' })).toBe('Draft');
     expect(statusLabel({ status: 'published' })).toBe('Published');
+  });
+
+  it('is being set up until it is published and has records', () => {
+    expect(inSetup({ status: 'draft', rows: 0 })).toBe(true);
+    expect(inSetup({ status: 'published', rows: 0 })).toBe(true);
+    expect(inSetup({ status: 'published', rows: 1 })).toBe(false);
   });
 
   it('treats indexed, unique and relation fields as filterable', () => {

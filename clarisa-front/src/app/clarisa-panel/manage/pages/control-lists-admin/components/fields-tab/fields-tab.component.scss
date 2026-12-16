@@ -1,11 +1,341 @@
-/* Fields table: the label never collapses, and the row actions stay in reach when the table scrolls. Tokens only, px only. */
+/* Fields: the schema of the list, one row per field. The row leads with what the field is (its type icon, its label, its code). Tokens only, px only. */
 @use '../table-tablet';
 
-/* 810 px of declared columns + 140 px for the label = 950 px: the room beside the sidebar on a 1280 px laptop (measured). */
-@include table-tablet.wide-table(950px);
+/*
+ * Type, Rules and Options list take 53 % of the table; Status and the actions, 248 px. At the 930 px minimum
+ * the field column keeps 189 px (930 × 0.47 − 248). A 1280 px laptop leaves 952 px beside the sidebar (measured),
+ * 935 px with a classic scrollbar: 930 px fits both, so the table only scrolls sideways below 1280 px.
+ */
+@include table-tablet.wide-table(930px);
 
-/* The code of the options list goes to the next line whole instead of dropping its last letter. */
-.ft-options .cl-mono {
-  display: inline-block;
-  max-width: 100%;
+$table: '.ft-table.p-datatable';
+
+/* ---- the field: icon of its type, label, code ---- */
+.ft-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* The tile of the type picker, so a field looks here the way it looked when it was chosen. A wash of the ink and no
+   border: it reads on a white row, on a striped one and under the pointer, and it does not look like a button. */
+.ft-field__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--cl-radius-control);
+  background: rgba(16, 36, 28, 0.06);
+  color: var(--cl-ink-2);
+
+  .pi {
+    font-size: 13px;
+  }
+}
+
+.ft-field__text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ft-field__text .cell-primary {
+  line-height: 1.35;
+}
+
+.ft-options {
+  .cell-link {
+    display: block;
+    font-weight: 600;
+  }
+}
+
+/* The status of a row is a dot and a word: the one pill of the screen is the status of the list, next to its name. */
+.ft-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--cl-ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.ft-status__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cl-ink-3);
+}
+
+.ft-status--published .ft-status__dot {
+  background: var(--cl-ok);
+}
+
+.ft-status--draft .ft-status__dot {
+  background: var(--cl-warn);
+}
+
+:host ::ng-deep #{$table} {
+  .p-datatable-tbody > tr > td {
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  /* The code under a label is a second line, not a chip: the shared table would box every `code` of a cell.
+     Balanced, so a code one letter too long does not leave that letter alone on the next line. */
+  .p-datatable-tbody .ft-sub {
+    display: block;
+    justify-self: start;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: var(--cl-ink-2);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.4;
+    text-wrap: balance;
+  }
+
+  .row-actions {
+    justify-content: flex-end;
+  }
+
+  /* Four red bins down the table shouted over the fields: the bin turns red when it is reached. */
+  .row-actions .p-button.p-button-danger {
+    color: var(--cl-ink-3);
+
+    &:enabled:hover,
+    &:enabled:focus-visible {
+      background: rgba(180, 35, 24, 0.08);
+      color: var(--cl-error);
+    }
+  }
+
+  .p-datatable-tbody > tr > td[colspan] {
+    padding: 0;
+  }
+}
+
+/* ---- no fields yet ---- */
+.ft-empty {
+  padding: 44px 16px 48px;
+
+  strong {
+    font-size: 15px;
+  }
+
+  .btn-brand {
+    margin-top: 8px;
+  }
+}
+
+/* The shared empty row sizes and greys every icon inside it, the one of the button too. */
+:host ::ng-deep .ft-empty .p-button .pi {
+  color: inherit;
+  font-size: 13px;
+}
+
+.ft-empty__icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 4px;
+  border-radius: 12px;
+  background: var(--cl-brand-soft);
+  color: var(--cl-brand-deeper);
+
+  .pi {
+    color: inherit;
+    font-size: 18px;
+  }
+}
+
+/* ---- the last rows of the tab: the table definition and deleting the list ---- */
+.ft-more {
+  margin-top: 16px;
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-card);
+  background: var(--cl-surface);
+  box-shadow: 0 1px 2px rgba(16, 36, 28, 0.05);
+}
+
+.ft-more__row {
+  padding: 12px 16px;
+
+  & + & {
+    border-top: 1px solid var(--cl-line);
+  }
+}
+
+.cl-disclosure {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--cl-radius-control);
+  background: none;
+  color: var(--cl-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+
+  .pi {
+    color: var(--cl-ink-3);
+    font-size: 12px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--cl-brand-ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Deleting is rare: a quiet last row, not a red box under the fields. */
+.cl-danger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+}
+
+.cl-danger__words {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.cl-danger__title {
+  margin: 0 0 2px;
+  color: var(--cl-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.cl-danger__text {
+  margin: 0;
+  color: var(--cl-ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* ---- the table proper (above the phone cards) ---- */
+@media (min-width: 721px) {
+  .ft-field__text .cell-primary {
+    font-size: 13.5px;
+  }
+
+  :host ::ng-deep #{$table} {
+    /* The cell that stays in sight while the table scrolls paints itself, so it follows the stripe and the pointer like the rest of its row. */
+    .p-datatable-tbody > tr:nth-child(even) > td.cl-sticky-end {
+      background: var(--cl-surface-2);
+    }
+
+    .p-datatable-tbody > tr:hover > td.cl-sticky-end {
+      background: var(--cl-brand-soft);
+    }
+
+    /* No columns to keep apart yet: the empty table is as wide as its card, so its message sits in the middle and nothing scrolls. */
+    &.ft-table--empty .p-datatable-table {
+      min-width: 0;
+    }
+
+    /* The fields have no paginator, so the scroller itself follows the corners of the card: neither a striped last row
+       nor the actions that stay in sight poke out of them. */
+    .p-datatable-wrapper {
+      border-radius: calc(var(--cl-radius-card) - 1px);
+    }
+  }
+}
+
+/* ---- wide enough for every column (see the minimum above): the actions need no edge of their own ---- */
+@media (min-width: 1280px) {
+  :host ::ng-deep #{$table} {
+    .p-datatable-thead > tr > th.cl-sticky-end,
+    .p-datatable-tbody > tr > td.cl-sticky-end {
+      box-shadow: none;
+    }
+  }
+}
+
+/* ---- phone: a field is a card; what it does not have is not listed ---- */
+@media (max-width: 720px) {
+  :host ::ng-deep #{$table} {
+    .p-datatable-tbody > tr:not(:has(> td[colspan])) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .p-datatable-tbody > tr > td {
+      grid-column: 1 / -1;
+    }
+
+    /* Type and status side by side: both are one short word. */
+    .p-datatable-tbody > tr > td.ft-type,
+    .p-datatable-tbody > tr > td.ft-state {
+      grid-column: auto;
+      order: 1;
+    }
+
+    .p-datatable-tbody > tr > td.ft-rules {
+      order: 2;
+    }
+
+    .p-datatable-tbody > tr > td.ft-options {
+      order: 3;
+    }
+
+    .p-datatable-tbody > tr > td.ft-actions {
+      order: 4;
+    }
+
+    /* A dash under «Rules» or «Options list» on every card is a line that says nothing. */
+    .p-datatable-tbody > tr > td.ft-rules:has(> .cell-empty),
+    .p-datatable-tbody > tr > td.ft-options:has(> .cell-empty) {
+      display: none;
+    }
+
+    .row-actions {
+      justify-content: flex-start;
+    }
+  }
+
+  /* As wide as the card, with its icon next to its words and not alone at the far left. */
+  .cl-danger .btn-caution {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+
+  :host ::ng-deep .cl-danger .btn-caution .p-button-label {
+    flex: 0 1 auto;
+  }
+}
+
+/* A phone zoomed to 200 %: half a card does not hold «Published», nor the card four 40 px buttons. The icon of the type
+   gives its 40 px to the label, which was breaking inside a word; the type is still the first line of the card. */
+@media (max-width: 340px) {
+  .ft-field__icon {
+    display: none;
+  }
+
+  :host ::ng-deep #{$table} {
+    .p-datatable-tbody > tr:not(:has(> td[colspan])) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .p-datatable-tbody .row-actions .p-button {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+  }
 }

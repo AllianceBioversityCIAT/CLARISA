@@ -17,13 +17,17 @@
 </section>
 
 <ng-container *ngIf="state === 'ready' && detail as list">
-  <header class="admin-page">
-    <div class="admin-page__head">
-      <nav class="cl-crumbs" aria-label="Breadcrumb">
+  <!-- What the list is on the left; while it is not in use yet, the path to get there on the right. -->
+  <div class="ws-top" [class.ws-top--guided]="guided">
+    <header class="ws-head">
+      <nav class="ws-crumbs" aria-label="Breadcrumb">
         <a [routerLink]="url"><i class="pi pi-arrow-left" aria-hidden="true"></i> Control lists</a>
       </nav>
       <div class="ws-title">
         <h1 class="admin-page__title cl-wrap">{{ list.name }}</h1>
+        <span class="cl-chip" [ngClass]="'cl-chip--' + list.status"
+          ><span class="cl-chip__dot" aria-hidden="true"></span>{{ statusLabel(list) }}</span
+        >
         <button
           pButton
           type="button"
@@ -34,20 +38,26 @@
           [disabled]="refreshing"
           (click)="editVisible = true"></button>
       </div>
-      <p class="cl-meta">
-        <code class="cl-mono">{{ list.code }}</code>
-        <span class="cl-chip" [ngClass]="'cl-chip--' + list.status"
-          ><span class="cl-chip__dot" aria-hidden="true"></span>{{ statusLabel(list) }}</span
-        >
-        <span class="cl-meta__owner"
+      <p class="ws-meta">
+        <code class="cl-mono ws-meta__code">{{ list.code }}</code>
+        <span class="ws-meta__owner"
           >Owner role <strong>{{ ownerName }}</strong></span
         >
       </p>
       <p class="admin-page__hint cl-wrap" *ngIf="list.description">{{ list.description }}</p>
-    </div>
-  </header>
+    </header>
 
-  <p class="admin-note cl-note cl-note--warn ws-partial" role="status" *ngIf="failedParts.length">
+    <app-cl-list-path
+      class="ws-path"
+      [class.is-busy]="refreshing"
+      [attr.aria-busy]="refreshing ? 'true' : null"
+      [list]="list"
+      [onRecords]="tab === 'records'"
+      (publish)="publishVisible = true"
+      (records)="setTab('records')"></app-cl-list-path>
+  </div>
+
+  <p class="admin-note cl-note cl-note--warn cl-note--action ws-partial" role="status" *ngIf="failedParts.length">
     <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
     <span>Part of this screen could not be loaded: {{ partsText }}.</span>
     <button
@@ -59,15 +69,6 @@
       [disabled]="refreshing"
       (click)="retryParts()"></button>
   </p>
-
-  <app-cl-list-path
-    class="ws-path"
-    [class.is-busy]="refreshing"
-    [attr.aria-busy]="refreshing ? 'true' : null"
-    [list]="list"
-    [onRecords]="tab === 'records'"
-    (publish)="publishVisible = true"
-    (records)="setTab('records')"></app-cl-list-path>
 
   <div class="ws-tabrow">
     <nav class="admin-tabs cl-tabs" role="tablist" aria-label="List sections">

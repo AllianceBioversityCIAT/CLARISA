@@ -37,6 +37,11 @@ export function typeName(value: string, fallback?: string | null): string {
   return KNOWN.find(k => k.value === value)?.label ?? fallback ?? value;
 }
 
+/** The icon of a type, the one the picker draws; a plain dot when this screen does not know the type. */
+export function typeIcon(value: string): string {
+  return KNOWN.find(k => k.value === value)?.icon ?? 'pi-circle';
+}
+
 export const MAX_INLINE_OPTIONS = 100;
 const MAX_OPTION_LENGTH = 255;
 
