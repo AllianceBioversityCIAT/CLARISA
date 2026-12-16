@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges, OnInit, SimpleChanges } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChanges } from '@angular/core';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { GlossaryAdminTerm, GlossaryPortfolioRef, ManageApiService } from '../../../../services/manage-api.service';
@@ -47,6 +47,10 @@ interface GlossaryConcept {
 export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
   /** Changing this value forces a reload (used after a bulk import). */
   @Input() reloadToken = 0;
+  /** The group the page kept from an earlier choice (the panel is rebuilt on every switch to Bulk upload and back). */
+  @Input() groupCode: string | null = null;
+  /** Each choice of group goes up to the page, which keeps it while the glossary stays open. */
+  @Output() groupCodeChange = new EventEmitter<string>();
 
   terms: GlossaryAdminTerm[] = [];
   /** One entry per concept; the table renders these, not the raw records. */
@@ -91,16 +95,20 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
 
   // ---------------------------------------------------------------- groups
   groups: GlossaryGroup[] = [];
-  selectedGroupCode = DEFAULT_GROUP_CODE;
+  /**
+   * No group is preselected: the person picks one before the table or the add
+   * button exist (Yeck 16-dic-2026: «elegir sí o sí la agrupación primero y no
+   * caer en una por defecto»). Only a choice kept by the page reopens it.
+   */
+  selectedGroupCode: string | null = null;
   currentGroup: GlossaryGroup | null = null;
   /** The default group keeps every legacy route and the per-portfolio tools. */
-  isDefaultGroup = true;
+  isDefaultGroup = false;
   /**
    * Portfolio UI (filter, column, warning, multiselect) exists only when the
-   * group's effective fields include `portfolios`. Until the groups load — or
-   * if they cannot — the default group behaves exactly as it always did.
+   * chosen group's effective fields include `portfolios`.
    */
-  showPortfolios = true;
+  showPortfolios = false;
   /** Effective fields of the group other than portfolios: drawn by type in the term dialog. */
   dynamicFields: GlossaryEffectiveField[] = [];
   groupsLoading = false;
@@ -199,12 +207,12 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
 
   ngOnInit(): void {
     this.loadPortfolios();
-    this.loadGroups();
-    this.loadTerms();
+    // A group kept by the page is only a candidate: it opens once the group list confirms it still exists.
+    this.loadGroups(this.groupCode ?? undefined);
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['reloadToken'] && !changes['reloadToken'].firstChange) {
+    if (changes['reloadToken'] && !changes['reloadToken'].firstChange && this.currentGroup) {
       this.loadTerms();
     }
   }
@@ -212,9 +220,14 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
   // ------------------------------------------------------------------ data
 
   loadTerms(): void {
-    this.loading = true;
     const requestId = ++this.termsRequest;
     const groupCode = this.selectedGroupCode;
+    // Nothing to read until a group is chosen; the bump above drops any answer still on its way.
+    if (!groupCode) {
+      this.loading = false;
+      return;
+    }
+    this.loading = true;
     const terms$: Observable<GlossaryAdminTerm[]> = this.isDefaultGroup
       ? this.defaultTermsWithExtra()
       : this._groupsApi
@@ -297,9 +310,10 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
         this.groups = Array.isArray(response) ? response : [];
         this.groupsLoading = false;
         const wanted = selectCode ?? this.selectedGroupCode;
-        const found = this.groups.find(group => group.code === wanted) ?? this.groups.find(group => group.is_default);
-        const changed = !!found && found.code !== this.selectedGroupCode;
-        this.selectedGroupCode = found?.code ?? DEFAULT_GROUP_CODE;
+        // No fallback to the default group: a group that is not in the list (never chosen, or gone) means choosing again.
+        const next = (wanted && this.groups.find(group => group.code === wanted)?.code) || null;
+        const changed = next !== this.selectedGroupCode;
+        this.selectedGroupCode = next;
         if (changed) {
           this.onGroupChange();
         } else {
@@ -329,6 +343,9 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
 
   onGroupChange(): void {
     this.refreshGroupState();
+    if (this.selectedGroupCode) {
+      this.groupCodeChange.emit(this.selectedGroupCode);
+    }
     this.search = '';
     this.statusFilter = 'all';
     this.portfolioFilter = null;
@@ -553,6 +570,10 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
   // ---------------------------------------------------------------- dialog
 
   openCreate(): void {
+    // A new term always goes into a chosen group; the button only exists once there is one.
+    if (!this.currentGroup) {
+      return;
+    }
     this.editingTerm = null;
     this.groupOfForNewTerm = null;
     this.dialogPortfolioOptions = this.portfolioOptions;
@@ -948,8 +969,13 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
     return this.terms.length ? 'No glossary terms match the current filters.' : 'This group has no terms yet.';
   }
 
+  /** The add button and its dialog name the group the term goes into; another group is chosen in the group dropdown. */
+  get addTermLabel(): string {
+    return this.currentGroup ? `Add term to ${this.currentGroup.label}` : 'Add term';
+  }
+
   get dialogTitle(): string {
-    return this.editingTerm ? 'Edit term' : 'New term';
+    return this.editingTerm ? 'Edit term' : this.addTermLabel;
   }
 
   isInvalid(controlName: string): boolean {

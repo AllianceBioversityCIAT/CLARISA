@@ -407,8 +407,101 @@
   }
 }
 
-:host ::ng-deep .filter-dropdown--group {
-  min-width: 16rem;
+/* The group decides where «Add term to …» writes: its picker reads as the
+   current place (brand tint, folder, bold name), not as one more filter.
+   Selectors carry the state classes of `_admin-controls.scss` so they win. */
+:host ::ng-deep .p-dropdown.filter-dropdown--group {
+  min-width: 18rem;
+  max-width: 28rem;
+  height: 40px;
+  border: 1px solid var(--cl-brand);
+  background: var(--cl-brand-soft);
+
+  &:not(.p-disabled):hover {
+    border-color: var(--cl-brand-strong);
+  }
+
+  &:not(.p-disabled).p-focus {
+    border-color: var(--cl-brand-strong);
+  }
+
+  .p-dropdown-label {
+    font-size: 14px;
+    color: var(--cl-brand-deeper);
+  }
+
+  .p-dropdown-trigger {
+    color: var(--cl-brand-deeper);
+  }
+}
+
+.group-current {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+
+  &__icon {
+    font-size: 14px;
+    color: var(--cl-brand);
+  }
+
+  &__label {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* Before a group is chosen: the only thing below the group bar is the prompt to pick one. */
+.choose-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 48px 24px;
+  border: 1px dashed var(--cl-line);
+  border-radius: 10px;
+  background: #fff;
+  text-align: center;
+
+  &__icon {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    margin-bottom: 4px;
+    border-radius: 999px;
+    background: var(--cl-brand-soft);
+    color: var(--cl-brand);
+    font-size: 20px;
+  }
+
+  &__title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--cl-ink);
+  }
+
+  &__text {
+    max-width: 30rem;
+    margin: 0;
+    font-size: 14px;
+    color: var(--cl-ink-2);
+  }
+}
+
+/* «Add term to <group>»: a long group name ends in an ellipsis (the full text is in its title). */
+:host ::ng-deep .p-button.add-term {
+  max-width: 22rem;
+
+  .p-button-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 .chip {

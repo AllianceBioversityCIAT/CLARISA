@@ -13,6 +13,13 @@ export class GlossaryAdminComponent {
   /** Bumped after a bulk import so the terms table reloads when reopened. */
   termsReloadToken = 0;
 
+  /**
+   * The group chosen in Terms. The panel is rebuilt on every switch to Bulk upload
+   * and back, so the page keeps the choice; it starts empty, so entering the
+   * glossary always asks for a group first.
+   */
+  termsGroupCode: string | null = null;
+
   setSection(section: GlossarySection): void {
     this.activeSection = section;
   }
