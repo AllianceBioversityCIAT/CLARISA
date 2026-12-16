@@ -51,7 +51,8 @@
     <app-glossary-terms-panel
       *ngIf="activeSection === 'terms'"
       [reloadToken]="termsReloadToken"
-      [(groupCode)]="termsGroupCode"></app-glossary-terms-panel>
+      [groupCode]="termsGroupCode"
+      (groupCodeChange)="onGroupChosen($event)"></app-glossary-terms-panel>
     <app-glossary-bulk-panel *ngIf="activeSection === 'bulk'" (imported)="onImported()"></app-glossary-bulk-panel>
   </main>
 </div>

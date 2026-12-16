@@ -493,6 +493,37 @@
   }
 }
 
+/* The picker inside the prompt: same look as the group bar one, wide enough for a nested name.
+   The width goes on the host element, the flex item: on a phone it then shrinks to the card. */
+.choose-group p-dropdown {
+  width: 22rem;
+  max-width: 100%;
+  margin-top: 8px;
+}
+
+:host ::ng-deep .p-dropdown.choose-group__picker {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  text-align: left;
+}
+
+/* Date fields (reference date and dynamic ones): the calendar button as tall as the input, joined to it. */
+:host ::ng-deep .admin-form .p-calendar-w-btn {
+  .p-inputtext {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  .p-datepicker-trigger {
+    align-self: stretch;
+    width: 2.75rem;
+    height: auto;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+}
+
 /* «Add term to <group>»: a long group name ends in an ellipsis (the full text is in its title). */
 :host ::ng-deep .p-button.add-term {
   max-width: 22rem;

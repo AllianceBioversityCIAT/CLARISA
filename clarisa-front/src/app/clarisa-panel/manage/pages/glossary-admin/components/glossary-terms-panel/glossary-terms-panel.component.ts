@@ -12,6 +12,35 @@ import { buildExtraGroup, dynamicFieldsOf, extraPayload, hasPortfoliosField } fr
 /** Code of the default group: the one the public glossary (`GET api/glossary`) is built from. */
 export const DEFAULT_GROUP_CODE = 'glossary';
 
+/**
+ * What each field of the term dialog is for. Only prms-glossary is published
+ * (`GET api/glossary` and the public glossary page), so only its texts say
+ * where a value shows up there; other groups get the purpose alone.
+ */
+export function termFieldHints(published: boolean) {
+  return {
+    term: published ? 'The word or phrase being defined. It is the title of its entry in the public glossary.' : 'The word or phrase being defined.',
+    definition: published
+      ? 'What the term means. Readers see it under the term in the public glossary, and the systems that read GET api/glossary receive it.'
+      : 'What the term means, in plain words.',
+    source: published
+      ? 'Where the definition comes from (a document or an organisation), so readers can check it. Shown under the definition in the public glossary.'
+      : 'Where the definition comes from (a document or an organisation), so anyone can check it.',
+    sourceUrl: published
+      ? 'Optional. The web address of that source: in the public glossary the source name becomes a link to it. Only http(s) links are used.'
+      : 'Optional. The web address of that source, so it can be opened.',
+    referenceDate: published
+      ? 'When the source was published or issued, so readers know how current the definition is. Not the date of this record. The public glossary shows it as month and year next to the source.'
+      : 'When the source was published or issued, so anyone can tell how current the definition is. Not the date of this record.',
+    alternativeLabels: published
+      ? 'Optional. Other names for the same term (acronyms, older wording), separated by ;. A search in the public glossary by any of them finds this term, and they are listed as "Also known as".'
+      : 'Optional. Other names for the same term (acronyms, older wording), separated by ;.',
+    portfolios: published
+      ? 'The portfolios this definition applies to. Required in practice: the public glossary opens filtered by the current portfolio, so a term with no portfolio only shows under "All portfolios".'
+      : 'The portfolios this term applies to. Used to filter the terms of this group by portfolio.'
+  };
+}
+
 interface PortfolioOption {
   label: string;
   value: number;
@@ -67,6 +96,8 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
     'Active: published in the public glossary and returned by GET api/glossary. Inactive: hidden from both. ' +
     'Nothing is deleted, and an inactive term can be activated again.';
 
+  /** Help line under each field of the term dialog; follows the group (see `termFieldHints`). */
+  hints = termFieldHints(false);
   readonly dashboardHelp =
     'Also lists the term in GET api/glossary/dashboard. It does not change the public glossary page, which shows every active term.';
   /** The same list plus the "no portfolio" entry, used only by the filter. */
@@ -339,6 +370,7 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
     this.isDefaultGroup = this.currentGroup ? this.currentGroup.is_default : this.selectedGroupCode === DEFAULT_GROUP_CODE;
     this.showPortfolios = this.currentGroup ? hasPortfoliosField(this.currentGroup.fields) : this.isDefaultGroup;
     this.dynamicFields = dynamicFieldsOf(this.currentGroup?.fields);
+    this.hints = termFieldHints(this.isDefaultGroup);
     // Controls follow the fields in the same step, so the form never draws a field it has no control for.
     // An open dialog keeps the values being typed; opening one rebuilds them anyway.
     if (!this.dialogVisible) {

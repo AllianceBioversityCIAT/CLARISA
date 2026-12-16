@@ -4,6 +4,7 @@ import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 
 import { ButtonModule } from 'primeng/button';
+import { CalendarModule } from 'primeng/calendar';
 import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
@@ -40,6 +41,7 @@ import { GlossaryFileParserService } from './services/glossary-file-parser.servi
     ReactiveFormsModule,
     GlossaryAdminRoutingModule,
     ButtonModule,
+    CalendarModule,
     CheckboxModule,
     ConfirmDialogModule,
     DialogModule,

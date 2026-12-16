@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Param,
   ParseIntPipe,
   Patch,
@@ -38,6 +39,10 @@ import {
  * contract tests stay as they are. Same guards as `GlossaryAdminController`:
  * the `/api/glossary/admin` permission covers these paths too (substring
  * match in `PermissionGuard`). Excluded from the OpenAPI document.
+ *
+ * Every GET answers `Cache-Control: no-store`: the panel reads its lists again
+ * right after each write, and Safari served that read from its cache, so a
+ * saved term did not show until the page was reloaded (2026-12-16).
  */
 @ApiExcludeController()
 @Controller()
@@ -52,6 +57,7 @@ import {
 export class GlossaryGroupsController {
   constructor(private readonly _groups: GlossaryGroupsService) {}
 
+  @Header('Cache-Control', 'no-store')
   @Get('groups')
   groups() {
     return this._groups.listGroups();
@@ -70,6 +76,7 @@ export class GlossaryGroupsController {
     return this._groups.renameGroup(code, dto);
   }
 
+  @Header('Cache-Control', 'no-store')
   @Get('groups/:code/fields')
   async groupFields(@Param('code') code: string) {
     return (await this._groups.getGroup(code)).fields;
@@ -97,16 +104,19 @@ export class GlossaryGroupsController {
     return this._groups.removeField(code, fieldCode);
   }
 
+  @Header('Cache-Control', 'no-store')
   @Get('fields')
   fields() {
     return this._groups.schemeFields();
   }
 
+  @Header('Cache-Control', 'no-store')
   @Get('field-lists')
   fieldLists() {
     return this._groups.fieldLists();
   }
 
+  @Header('Cache-Control', 'no-store')
   @Get('groups/:code/terms')
   terms(@Param('code') code: string, @Query() query: GroupTermsQueryDto) {
     return this._groups.listTerms(code, query.show ?? 'all');
