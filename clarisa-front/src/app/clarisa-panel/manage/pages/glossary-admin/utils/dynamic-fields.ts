@@ -18,6 +18,30 @@ export const FIELD_TYPE_LABELS: Record<GlossaryFieldType, string> = {
   multi_list: 'Several options from a list'
 };
 
+/** One type as the new-field picker shows it: the name, a sample of what it holds, and its icon. */
+export interface FieldTypeChoice {
+  value: GlossaryFieldType;
+  label: string;
+  example: string;
+  icon: string;
+}
+
+/**
+ * The picker of "Create a new field", in reading order: related types sit side
+ * by side in its two columns, as in the Control lists picker the glossary
+ * mirrors (same icons where the type is the same).
+ */
+export const FIELD_TYPE_CHOICES: FieldTypeChoice[] = [
+  { value: 'text', label: FIELD_TYPE_LABELS.text, example: 'A name, a code, a title', icon: 'pi-minus' },
+  { value: 'long_text', label: FIELD_TYPE_LABELS.long_text, example: 'A description, notes', icon: 'pi-align-left' },
+  { value: 'multi_text', label: FIELD_TYPE_LABELS.multi_text, example: 'Synonyms, keywords', icon: 'pi-bars' },
+  { value: 'number', label: FIELD_TYPE_LABELS.number, example: '12 · 3.75', icon: 'pi-hashtag' },
+  { value: 'date', label: FIELD_TYPE_LABELS.date, example: '2026-03-15', icon: 'pi-calendar' },
+  { value: 'url', label: FIELD_TYPE_LABELS.url, example: 'https://…', icon: 'pi-link' },
+  { value: 'list', label: FIELD_TYPE_LABELS.list, example: 'Pick one: Draft, Approved', icon: 'pi-list' },
+  { value: 'multi_list', label: FIELD_TYPE_LABELS.multi_list, example: 'Pick any: Rice, Maize', icon: 'pi-check-square' }
+];
+
 export const isListType = (type: GlossaryFieldType): boolean => type === 'list' || type === 'multi_list';
 
 /** Whether the group's effective fields include portfolios, which is what turns the portfolio UI on. */

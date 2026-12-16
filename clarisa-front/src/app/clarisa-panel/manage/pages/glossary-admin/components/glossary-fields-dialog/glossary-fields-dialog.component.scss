@@ -142,3 +142,80 @@
   width: 100%;
   resize: vertical;
 }
+
+/* "What will it hold?": the type picker and the chosen type, styled as in the Control lists add-field dialog. */
+.af-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--cl-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.af-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cl-brand-deep);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--cl-brand);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+}
+
+.af-chosen {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 6px 12px 6px 6px;
+  border: 1px solid var(--cl-brand-strong);
+  border-radius: var(--cl-radius-control);
+  background: var(--cl-brand-soft);
+}
+
+.af-chosen__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--cl-brand-strong);
+  color: var(--cl-surface);
+
+  .pi {
+    font-size: 14px;
+  }
+}
+
+.af-chosen__text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 1px;
+
+  strong {
+    color: var(--cl-ink);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  small {
+    color: var(--cl-ink-2);
+    font-size: 12px;
+    line-height: 1.25;
+  }
+}

@@ -69,19 +69,19 @@
         type="button"
         role="tab"
         class="admin-tabs__item"
-        [class.is-active]="addMode === 'existing'"
-        [attr.aria-selected]="addMode === 'existing'"
-        (click)="setAddMode('existing')">
-        <span>Use an existing field</span>
+        [class.is-active]="addMode === 'new'"
+        [attr.aria-selected]="addMode === 'new'"
+        (click)="setAddMode('new')">
+        <span>Create a new field</span>
       </button>
       <button
         type="button"
         role="tab"
         class="admin-tabs__item"
-        [class.is-active]="addMode === 'new'"
-        [attr.aria-selected]="addMode === 'new'"
-        (click)="setAddMode('new')">
-        <span>Create a new field</span>
+        [class.is-active]="addMode === 'existing'"
+        [attr.aria-selected]="addMode === 'existing'"
+        (click)="setAddMode('existing')">
+        <span>Use an existing field</span>
       </button>
     </nav>
 
@@ -124,16 +124,26 @@
         <small class="field-hint">Generated from the label. It is the key the value is stored under, so it cannot change later.</small>
       </div>
 
+      <!-- The type is chosen as in Control lists: every kind in sight, then one compact row with «Change». -->
       <div class="field">
-        <label for="gf-type">Type <span class="required">*</span></label>
-        <p-dropdown
-          inputId="gf-type"
-          appendTo="body"
-          [options]="typeOptions"
-          formControlName="type"
-          (onChange)="onTypeChange()"
-          styleClass="full-width">
-        </p-dropdown>
+        <span class="af-label" id="gf-type-label">What will it hold? <span class="required">*</span></span>
+        <app-glossary-field-type-picker
+          *ngIf="typeOpen || !chosenType"
+          [choices]="typeChoices"
+          [value]="newForm.get('type')!.value"
+          (valueChange)="setType($event)"
+          (picked)="pickType($event)"
+          [disabled]="saving"
+          labelledBy="gf-type-label"></app-glossary-field-type-picker>
+        <div class="af-chosen" *ngIf="!typeOpen && chosenType as chosen">
+          <span class="af-chosen__icon" aria-hidden="true"><i class="pi" [ngClass]="chosen.icon"></i></span>
+          <span class="af-chosen__text"
+            ><strong>{{ chosen.label }}</strong
+            ><small>{{ chosen.example }}</small></span
+          >
+          <button #changeType type="button" class="af-link" [disabled]="saving" (click)="reopenTypes()">Change</button>
+        </div>
+        <small class="field-error" *ngIf="isInvalid(newForm, 'type')">Pick what the field will hold.</small>
       </div>
 
       <div class="field" *ngIf="newNeedsList">

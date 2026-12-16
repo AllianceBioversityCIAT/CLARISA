@@ -24,6 +24,7 @@ import { GlossaryTermsPanelComponent } from './components/glossary-terms-panel/g
 import { GlossaryBulkPanelComponent } from './components/glossary-bulk-panel/glossary-bulk-panel.component';
 import { GlossaryDynamicFieldsComponent } from './components/glossary-dynamic-fields/glossary-dynamic-fields.component';
 import { GlossaryFieldsDialogComponent } from './components/glossary-fields-dialog/glossary-fields-dialog.component';
+import { GlossaryFieldTypePickerComponent } from './components/glossary-field-type-picker/glossary-field-type-picker.component';
 import { GlossaryFileParserService } from './services/glossary-file-parser.service';
 
 @NgModule({
@@ -32,7 +33,8 @@ import { GlossaryFileParserService } from './services/glossary-file-parser.servi
     GlossaryTermsPanelComponent,
     GlossaryBulkPanelComponent,
     GlossaryDynamicFieldsComponent,
-    GlossaryFieldsDialogComponent
+    GlossaryFieldsDialogComponent,
+    GlossaryFieldTypePickerComponent
   ],
   imports: [
     CommonModule,
