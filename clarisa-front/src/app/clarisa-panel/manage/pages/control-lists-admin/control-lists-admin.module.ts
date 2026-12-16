@@ -35,6 +35,7 @@ import { DiscardBarComponent } from './components/discard-bar/discard-bar.compon
 import { ListEditDialogComponent } from './components/list-edit-dialog/list-edit-dialog.component';
 import { FieldRulesDialogComponent } from './components/field-rules-dialog/field-rules-dialog.component';
 import { RecordsBulkDialogComponent } from './components/records-bulk-dialog/records-bulk-dialog.component';
+import { OptionsGridComponent } from './components/options-grid/options-grid.component';
 
 @NgModule({
   declarations: [
@@ -58,7 +59,8 @@ import { RecordsBulkDialogComponent } from './components/records-bulk-dialog/rec
     DiscardBarComponent,
     ListEditDialogComponent,
     FieldRulesDialogComponent,
-    RecordsBulkDialogComponent
+    RecordsBulkDialogComponent,
+    OptionsGridComponent
   ],
   imports: [
     CommonModule,

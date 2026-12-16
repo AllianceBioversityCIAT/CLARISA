@@ -170,6 +170,29 @@
   }
 }
 
+/* The sheet of options takes the width the panel has and scrolls inside itself:
+   nothing in the panel may push it, or the dialog, wider. */
+.af-options {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.af-sheet {
+  min-width: 0;
+}
+
+@media (max-width: 480px) {
+  /* On a phone the two sources wrap their words instead of running off the panel. */
+  .af-seg {
+    max-width: 100%;
+  }
+
+  .af-seg__item {
+    min-height: 44px;
+    padding: 6px 10px;
+    white-space: normal;
+  }
+}
+
 /* The three rules side by side: they are short and equal in weight. */
 .af-rules__row {
   display: grid;
@@ -180,4 +203,16 @@
 /* The actions stay in sight however long the form gets. */
 .af .admin-form__actions {
   @include sticky.sticky-actions;
+}
+
+@media (max-width: 320px) {
+  /* A phone zoomed to 200 %: every pixel of the panel goes to the sheet, and
+     the three rules stack — side by side they ran off the dialog. */
+  .af-options {
+    padding: 8px;
+  }
+
+  .af-rules__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

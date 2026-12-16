@@ -6,9 +6,9 @@
   [draggable]="false"
   [resizable]="false"
   [closable]="!saving"
-  [style]="{ width: '42rem' }"
+  [style]="dialogStyle"
   [breakpoints]="{ '720px': '94vw' }"
-  styleClass="admin-dialog">
+  [styleClass]="dialogClass">
   <form class="admin-form af" (ngSubmit)="submit()" autocomplete="off">
     <div class="field">
       <label for="cl-fa-label">Label <span class="tag-req">Required</span></label>
@@ -100,24 +100,13 @@
       </div>
 
       <ng-container *ngIf="source === 'new'">
-        <div class="field">
-          <label for="cl-fa-options">Options <span class="tag-req">Required</span></label>
-          <textarea
-            id="cl-fa-options"
-            name="options"
-            pInputTextarea
-            rows="4"
-            class="w-full"
-            placeholder="Cereal&#10;Root&#10;Legume"
-            aria-describedby="cl-fa-options-hint"
-            [(ngModel)]="optionsText"
-            [disabled]="saving"></textarea>
-          <small id="cl-fa-options-hint" class="field-hint" *ngIf="!optionsError"
-            >One option per line<ng-container *ngIf="options.length">
-              · {{ options.length }} {{ options.length === 1 ? 'option' : 'options' }}</ng-container
-            >. You can add or deactivate options later.</small
+        <div class="field af-sheet">
+          <span class="af-label" id="cl-fa-options-label">Options <span class="tag-req">Required</span></span>
+          <app-cl-options-grid id="cl-fa-options" [grid]="grid" [disabled]="saving" labelledBy="cl-fa-options-label"></app-cl-options-grid>
+          <small id="cl-fa-options-hint" class="field-hint"
+            >One option per row: type like in a spreadsheet, or paste rows copied from Excel or Google Sheets into any cell. You can add or deactivate
+            options later.</small
           >
-          <small class="field-error" role="alert" *ngIf="optionsError">{{ optionsError }}</small>
         </div>
 
         <p class="af-quiet" *ngIf="optionsName && !optionsOpen && !optionsCodeTaken && !optionsCodeInvalid">

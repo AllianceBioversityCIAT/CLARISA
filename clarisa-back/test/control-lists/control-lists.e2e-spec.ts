@@ -1498,6 +1498,240 @@ describeIf('control lists engine, real MySQL', () => {
       ).toBe(1);
     });
 
+    describe('the options written as a grid: columns besides the name (2026-12-16)', () => {
+      const gridBody = (
+        code: string,
+        extra: Record<string, unknown> = {},
+        over: Record<string, unknown> = {},
+      ) => ({
+        code: 'kind',
+        label: 'Kind',
+        type: 'relation',
+        options_list: {
+          code,
+          name: code.replace(/_/g, ' '),
+          columns: [
+            { code: 'hectares', label: 'Hectares', type: 'decimal' },
+            { code: 'is_staple', label: 'Staple', type: 'boolean' },
+            { code: 'since', label: 'Since', type: 'date' },
+          ],
+          rows: [
+            {
+              name: 'Cereal',
+              hectares: '12.5',
+              is_staple: true,
+              since: '2026-03-15',
+            },
+            { name: ' Root ', hectares: 3, is_staple: false },
+            { name: 'Legume' },
+          ],
+          ...over,
+        },
+        ...extra,
+      });
+      const values = async (code: string) =>
+        (await pub(code)).body.map(({ id: _id, ...o }: any) => o);
+      const stored = [
+        {
+          name: 'Cereal',
+          hectares: 12.5,
+          is_staple: true,
+          since: '2026-03-15',
+          is_active: true,
+        },
+        {
+          name: 'Root',
+          hectares: 3,
+          is_staple: false,
+          since: null,
+          is_active: true,
+        },
+        {
+          name: 'Legume',
+          hectares: null,
+          is_staple: null,
+          since: null,
+          is_active: true,
+        },
+      ];
+
+      it('every column is a real field of the options list and every row keeps its typed values', async () => {
+        const parent = await newParent('grid_parent', false);
+        optionLists.push('grid_kinds');
+        const r = await admin(
+          'post',
+          `schema/lists/${parent}/fields`,
+          gridBody('grid_kinds'),
+        );
+        expect([r.status, r.body?.message]).toEqual([201, undefined]);
+        const detail = await admin(
+          'get',
+          `schema/lists/${r.body.options_list.id}`,
+        );
+        expect(
+          detail.body.fields.map((f: any) => [
+            f.code,
+            f.label,
+            f.type,
+            f.status,
+            Number(f.is_required),
+            Number(f.is_unique),
+          ]),
+        ).toEqual([
+          ['name', 'Name', 'text', 'published', 1, 1],
+          ['hectares', 'Hectares', 'decimal', 'published', 0, 0],
+          ['is_staple', 'Staple', 'boolean', 'published', 0, 0],
+          ['since', 'Since', 'date', 'published', 0, 0],
+        ]);
+        for (const column of ['name', 'hectares', 'is_staple', 'since'])
+          expect(await columnExists('cl_grid_kinds', column)).toBe(true);
+        expect(await values('grid_kinds')).toEqual(stored);
+        // One CREATE TABLE made the four columns: a single operation in the log.
+        expect(
+          Number(
+            (
+              await sql(
+                `SELECT COUNT(*) AS n FROM ${MAIN}.cl_schema_ops WHERE list_id = ?`,
+                [r.body.options_list.id],
+              )
+            )[0].n,
+          ),
+        ).toBe(1);
+      });
+
+      it('the same request twice and two at once: one list, its rows once', async () => {
+        const parent = await newParent('grid_twice_parent', false);
+        optionLists.push('grid_twice_kinds');
+        const body = gridBody('grid_twice_kinds', { request_id: 'grid-twice' });
+        const both = await Promise.all([
+          admin('post', `schema/lists/${parent}/fields`, body),
+          admin('post', `schema/lists/${parent}/fields`, body),
+        ]);
+        const again = await admin(
+          'post',
+          `schema/lists/${parent}/fields`,
+          body,
+        );
+        expect([...both, again].map((r) => r.status)).toEqual([201, 201, 201]);
+        expect([both[1].body.id, again.body.id]).toEqual([
+          both[0].body.id,
+          both[0].body.id,
+        ]);
+        expect(await fieldCount(parent)).toBe(2);
+        expect(await fieldCount(both[0].body.options_list.id)).toBe(4);
+        expect(await values('grid_twice_kinds')).toEqual(stored);
+      });
+
+      it('a failure after the table was made is finished by repeating the request; other columns under that id are refused', async () => {
+        const parent = await newParent('grid_resume_parent', false);
+        optionLists.push('grid_resume_kinds');
+        const body = gridBody('grid_resume_kinds', {
+          request_id: 'grid-resume',
+        });
+        const spy = jest
+          .spyOn(DataService.prototype, 'createMany')
+          .mockRejectedValueOnce(new Error('simulated failure'));
+        try {
+          expect(
+            (await admin('post', `schema/lists/${parent}/fields`, body)).status,
+          ).toBe(500);
+        } finally {
+          spy.mockRestore();
+        }
+        expect(await columnExists('cl_grid_resume_kinds', 'hectares')).toBe(
+          true,
+        );
+        expect((await pub('grid_resume_kinds')).body).toEqual([]);
+        expect(await fieldCount(parent)).toBe(1);
+
+        const other = await admin(
+          'post',
+          `schema/lists/${parent}/fields`,
+          gridBody(
+            'grid_resume_kinds',
+            { request_id: 'grid-resume' },
+            {
+              columns: [{ code: 'hectares', label: 'Hectares', type: 'text' }],
+              rows: [{ name: 'Cereal', hectares: 'many' }],
+            },
+          ),
+        );
+        expect([other.status, other.body.message]).toEqual([
+          409,
+          'That operation id was already used for a different change. Start again from the screen.',
+        ]);
+        expect((await pub('grid_resume_kinds')).body).toEqual([]);
+
+        const retry = await admin(
+          'post',
+          `schema/lists/${parent}/fields`,
+          body,
+        );
+        expect([retry.status, retry.body?.message]).toEqual([201, undefined]);
+        expect(await fieldCount(parent)).toBe(2);
+        expect(await values('grid_resume_kinds')).toEqual(stored);
+      });
+
+      it('what is wrong in a column or a cell is refused before anything is written', async () => {
+        const draft = await newParent('grid_val_draft', false);
+        const refused: [Record<string, unknown>, RegExp][] = [
+          [
+            { columns: [{ code: 'id', type: 'text' }] },
+            /managed by the system/,
+          ],
+          [{ columns: [{ code: 'name', type: 'text' }] }, /already has "name"/],
+          [{ columns: [{ code: 'select', type: 'text' }] }, /reserved word/],
+          [
+            {
+              columns: [
+                { code: 'area', type: 'text' },
+                { code: 'area', type: 'integer' },
+              ],
+            },
+            /column "area" is repeated/,
+          ],
+          [
+            { columns: [{ code: 'other', type: 'relation' }] },
+            /cannot be a relation/,
+          ],
+          [
+            {
+              columns: Array.from({ length: 40 }, (_, i) => ({
+                code: `c${i}`,
+                type: 'text',
+              })),
+            },
+            /39 columns at most besides Name/,
+          ],
+          [
+            { rows: [{ name: 'Cereal', hectares: '1,5' }] },
+            /Row 1: "Hectares" expects a number/,
+          ],
+          [
+            { rows: [{ name: 'Cereal', since: '2026-02-30' }] },
+            /Row 1: "Since" expects a date/,
+          ],
+          [
+            { rows: [{ name: 'Cereal' }, { name: 'cereal ' }] },
+            /option "cereal" is repeated/,
+          ],
+          [{ rows: [{ hectares: 3 }] }, /Row 1: the option needs a name/],
+          [{ options: ['Cereal'] }, /not both/],
+          [
+            { rows: [{ name: 'Strasse' }, { name: 'Straße' }] },
+            /"Strasse" and "Straße" read as the same value/,
+          ],
+        ];
+        for (const [over, message] of refused)
+          await expectNothingLeft(
+            draft,
+            gridBody('grid_val_kinds', {}, over),
+            message,
+          );
+        expect(await tableExists('cl_grid_val_kinds')).toBe(false);
+      });
+    });
+
     describe('deleting the parent takes its options list along (2026-12-10)', () => {
       const origin = async (code: string) =>
         (
