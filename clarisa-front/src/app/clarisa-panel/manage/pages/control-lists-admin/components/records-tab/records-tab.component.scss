@@ -42,3 +42,11 @@
     }
   }
 }
+
+/* The shared card layout lifts the two-line clamp under 720px but keeps its fallback max-height, so a long
+   value spilled over the next fields of the card (the glossary table lifts it the same way). */
+@media (max-width: 720px) {
+  :host ::ng-deep .admin-table .cell-clamp {
+    max-height: none;
+  }
+}
