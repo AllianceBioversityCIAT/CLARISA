@@ -20,7 +20,9 @@
   background: var(--cl-surface-2);
   color: var(--cl-ink);
   font-size: 14px;
-  word-break: break-all;
+  /* Breaks after a slash or a hyphen, and inside a word only when that word alone does not fit. */
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 
 .cl-endpoint__url--small {

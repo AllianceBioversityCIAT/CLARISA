@@ -14,7 +14,7 @@
  * - `.cl-flex-col`: the flexible column wraps between words (the shared table
  *   lets a cell break anywhere).
  * - `.cl-sticky-end`: the row actions stay at the right edge of the wrapper
- *   while it scrolls, on the row's own background, with a hairline on the left.
+ *   while it scrolls, on the same stripe and hover as the rest of its row, with a hairline on the left.
  *
  * Nothing applies on the phone cards. Tokens only, px only.
  */
@@ -43,8 +43,19 @@
         box-shadow: inset 1px 0 0 var(--cl-line);
       }
 
+      /* The stripe and the hover are painted on the cells, not on the row, so inheriting from the row left
+         this cell white on every row: it takes the same three surfaces as its neighbours, all opaque. */
       .p-datatable-tbody > tr > td.cl-sticky-end {
-        background: inherit;
+        background: var(--cl-surface);
+      }
+
+      .p-datatable-tbody > tr:nth-child(even) > td.cl-sticky-end {
+        background: var(--cl-surface-2);
+      }
+
+      .p-datatable-tbody > tr.p-highlight > td.cl-sticky-end,
+      .p-datatable-tbody > tr:hover > td.cl-sticky-end {
+        background: var(--cl-brand-soft);
       }
     }
   }
