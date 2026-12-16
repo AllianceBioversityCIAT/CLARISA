@@ -398,4 +398,15 @@ describe('OptionsGridComponent: the options of a field written as a spreadsheet'
     expect(grid.columns.length).toBe(0);
     expect(grid.rows[0].name).toBe('Cereal');
   });
+
+  it('lets the header decide how wide a column is: a text cell asks for one character, not for the twenty of a bare input', async () => {
+    // Safari sizes a column by the natural width of its input (about 270 px on a phone): the «Name» cell
+    // did not fit the frame of the sheet and its first letters slid under the row numbers.
+    await addColumn('Hectares', 'decimal');
+    await addColumn('Notes', 'long_text');
+    expect(cell(0, 0).getAttribute('size')).toBe('1');
+    expect(cell(0, 1).getAttribute('size')).toBe('1');
+    expect(cell(0, 2).tagName).toBe('TEXTAREA');
+    expect(cell(0, 2).getAttribute('cols')).toBe('1');
+  });
 });

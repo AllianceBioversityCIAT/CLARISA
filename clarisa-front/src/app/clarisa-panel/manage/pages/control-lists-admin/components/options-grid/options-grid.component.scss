@@ -673,12 +673,13 @@ $og-tail-phone: 46px;
     max-height: 260px;
   }
 
-  .og__head--name {
-    min-width: 168px;
-  }
-
   .og__head {
     min-width: 148px;
+  }
+
+  /* After `.og__head`: the same weight, so the last one wins. */
+  .og__head--name {
+    min-width: 168px;
   }
 
   .og__add-col {

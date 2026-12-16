@@ -71,6 +71,7 @@
               <input
                 type="text"
                 class="og__input"
+                size="1"
                 autocomplete="off"
                 [attr.data-r]="r"
                 data-c="0"
@@ -123,6 +124,7 @@
               <textarea
                 *ngSwitchCase="'long_text'"
                 class="og__input og__input--long"
+                cols="1"
                 autocomplete="off"
                 [attr.rows]="lines(row, col)"
                 [attr.data-r]="r"
@@ -140,6 +142,7 @@
                 *ngSwitchDefault
                 type="text"
                 class="og__input"
+                size="1"
                 autocomplete="off"
                 [attr.inputmode]="
                   col.type === 'integer'
