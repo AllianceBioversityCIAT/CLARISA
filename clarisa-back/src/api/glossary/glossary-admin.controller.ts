@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Param,
   ParseIntPipe,
   Patch,
@@ -38,6 +39,10 @@ import {
  * `GET api/glossary` contract that PRMS/MEL/MARLO consume stays untouched.
  * Excluded from the OpenAPI document: CLARISA only publishes read-only
  * control lists.
+ *
+ * Every GET answers `Cache-Control: no-store`: the panel reads its lists again
+ * right after each write, and Safari served that read from its cache, so a
+ * saved term did not show until the page was reloaded (2026-12-16).
  */
 @ApiExcludeController()
 @Controller('admin')
@@ -59,6 +64,7 @@ import {
 export class GlossaryAdminController {
   constructor(private readonly _glossaryAdminService: GlossaryAdminService) {}
 
+  @Header('Cache-Control', 'no-store')
   @Get('terms')
   findAll(@Query('show') show: FindAllOptions): Promise<GlossaryAdminDto[]> {
     return this._glossaryAdminService.findAllForAdmin(
@@ -66,6 +72,7 @@ export class GlossaryAdminController {
     );
   }
 
+  @Header('Cache-Control', 'no-store')
   @Get('terms/:id')
   findOne(@Param('id', ParseIntPipe) id: number): Promise<GlossaryAdminDto> {
     return this._glossaryAdminService.findOneForAdmin(id);
