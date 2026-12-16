@@ -29,6 +29,7 @@ import {
   assertFieldCode,
   assertIndexable,
   assertListCode,
+  coerceValue,
   isFieldType,
 } from './engine/field-types';
 
@@ -147,6 +148,196 @@ function flag(v: unknown, name: string): boolean | undefined {
   if (v === true || v === 1 || v === '1' || v === 'true') return true;
   if (v === false || v === 0 || v === '0' || v === 'false') return false;
   throw new BadRequestException(`${name} must be true or false.`);
+}
+
+/** An extra column of an options list: a simple field of its own, never a relation. */
+export interface OptionsColumn {
+  code: string;
+  label: string;
+  type: FieldType;
+}
+
+/** What `parseOptionsList` hands back: the options list of a request, validated. */
+export interface OptionsListSpec {
+  code: string;
+  name: string;
+  /** The columns besides `name`, in the order they are created. */
+  columns: OptionsColumn[];
+  /** The option names, in order. */
+  options: string[];
+  /** One record per option: its `name` and the value of every column that has one. */
+  rows: Record<string, string | number>[];
+}
+
+/** What makes a column the same column for a repeated request. */
+const columnKey = (c: { code: string; type: string }) => `${c.code}:${c.type}`;
+
+/** The value a row sends under `key`. Own keys only, like `sent` in the data service. */
+function own(row: Record<string, unknown>, key: string): unknown {
+  return Object.prototype.hasOwnProperty.call(row, key) ? row[key] : undefined;
+}
+
+/** One option name, checked the way the `name` field of the list will store it. */
+function optionName(v: string, seen: Set<string>): string {
+  if (v.length > TEXT_MAX.text)
+    throw new BadRequestException(
+      `The option "${v.slice(0, 30)}…" admits ${TEXT_MAX.text} characters at most.`,
+    );
+  // The table's collation treats "Café" and "cafe" as one value and the
+  // field is unique: the insert would fail halfway otherwise.
+  const key = collationKey(v);
+  if (seen.has(key))
+    throw new BadRequestException(`The option "${v}" is repeated.`);
+  seen.add(key);
+  return v;
+}
+
+function assertOptionsCount(n: number): void {
+  if (n === 0) throw new BadRequestException('Write at least one option.');
+  if (n > LIMITS.optionsInline)
+    throw new BadRequestException(
+      `A field can start with ${LIMITS.optionsInline} options at most; add the rest in the list afterwards.`,
+    );
+}
+
+/**
+ * The options list of the request, validated: nothing is written yet.
+ *
+ * Two shapes. The one from 2026-11-19 is a list of names (`options`). The
+ * grid (2026-12-16) brings `columns` besides the name and one object per
+ * option in `rows`; every column is a field of the options list, so it goes
+ * through the same checks as a field (`assertFieldCode`, the field count of a
+ * list) and every value through the same conversion as a record
+ * (`coerceValue`).
+ */
+export function parseOptionsList(raw: unknown): OptionsListSpec {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw))
+    throw new BadRequestException(
+      'The options list must have a code, a name and its options.',
+    );
+  const o = raw as Record<string, unknown>;
+  assertListCode(o.code);
+  const name = text(o.name, 'The name of the options list', MAX.name) as string;
+  const seen = new Set<string>();
+
+  const given = (v: unknown) => v !== undefined && v !== null;
+  if (!given(o.columns) && !given(o.rows)) {
+    if (!Array.isArray(o.options))
+      throw new BadRequestException('Write at least one option.');
+    assertOptionsCount(o.options.length);
+    const options: string[] = [];
+    for (const item of o.options) {
+      if (typeof item !== 'string')
+        throw new BadRequestException('Every option must be text.');
+      const v = item.trim();
+      if (!v) throw new BadRequestException('An option is empty.');
+      options.push(optionName(v, seen));
+    }
+    return {
+      code: o.code,
+      name,
+      columns: [],
+      options,
+      rows: options.map((option) => ({ name: option })),
+    };
+  }
+
+  if (given(o.options))
+    throw new BadRequestException(
+      'Send the options as a list of names or as rows, not both.',
+    );
+  const columns = parseOptionsColumns(o.columns);
+  if (!Array.isArray(o.rows))
+    throw new BadRequestException('Write at least one option.');
+  assertOptionsCount(o.rows.length);
+
+  const allowed = new Set(['name', ...columns.map((c) => c.code)]);
+  const options: string[] = [];
+  let bytes = 0;
+  const rows = o.rows.map((item, i) => {
+    const n = i + 1;
+    if (typeof item !== 'object' || item === null || Array.isArray(item))
+      throw new BadRequestException(
+        `Row ${n}: an option must be an object with its name and one value per column.`,
+      );
+    const row = item as Record<string, unknown>;
+    for (const key of Object.keys(row))
+      if (!allowed.has(key))
+        throw new BadRequestException(
+          `Row ${n}: "${key}" is not a column of the options list.`,
+        );
+    const rawName = own(row, 'name');
+    if (rawName === undefined || rawName === null || rawName === '')
+      throw new BadRequestException(`Row ${n}: the option needs a name.`);
+    if (typeof rawName !== 'string')
+      throw new BadRequestException(
+        `Row ${n}: the name of an option must be text.`,
+      );
+    const v = rawName.trim();
+    if (!v) throw new BadRequestException(`Row ${n}: the option needs a name.`);
+    const record: Record<string, string | number> = {
+      name: optionName(v, seen),
+    };
+    options.push(v);
+    bytes += Buffer.byteLength(v, 'utf8');
+    for (const c of columns) {
+      let value: string | number | null;
+      try {
+        value = coerceValue(c.type, own(row, c.code), c.label);
+      } catch (e) {
+        if (e instanceof BadRequestException)
+          throw new BadRequestException(`Row ${n}: ${e.message}`);
+        throw e;
+      }
+      if (value === null) continue;
+      if (typeof value === 'string') bytes += Buffer.byteLength(value, 'utf8');
+      record[c.code] = value;
+    }
+    // They travel as ONE INSERT, like "add several records".
+    if (bytes > LIMITS.bulkBytes)
+      throw new BadRequestException(
+        `These options carry too much text for one request (the limit is ${LIMITS.bulkBytes / 1_000_000} MB). Add the rest in the list afterwards.`,
+      );
+    return record;
+  });
+  return { code: o.code, name, columns, options, rows };
+}
+
+/** The columns of a grid besides `name`: fields like any other, minus the relation. */
+function parseOptionsColumns(raw: unknown): OptionsColumn[] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw))
+    throw new BadRequestException(
+      'The columns of the options list must be a list.',
+    );
+  // `name` is the first field of every options list.
+  if (raw.length + 1 > LIMITS.fieldsPerList)
+    throw new BadRequestException(
+      `An options list takes ${LIMITS.fieldsPerList - 1} columns at most besides Name.`,
+    );
+  const codes = new Set<string>();
+  return raw.map((item) => {
+    if (typeof item !== 'object' || item === null || Array.isArray(item))
+      throw new BadRequestException('Every column needs a code and a type.');
+    const c = item as Record<string, unknown>;
+    assertFieldCode(c.code);
+    const code = c.code;
+    if (code === 'name')
+      throw new BadRequestException(
+        'The options list already has "name": it is the name of each option. Choose another column code.',
+      );
+    if (codes.has(code))
+      throw new BadRequestException(`The column "${code}" is repeated.`);
+    codes.add(code);
+    const label = text(c.label, 'The column label', MAX.label, false) ?? code;
+    if (!isFieldType(c.type))
+      throw new BadRequestException('Unknown column type.');
+    if (c.type === 'relation')
+      throw new BadRequestException(
+        `The column "${label}" cannot be a relation: a column of an options list holds a simple value.`,
+      );
+    return { code, label, type: c.type };
+  });
 }
 
 /**
@@ -672,51 +863,6 @@ export class ListsService {
     this.writeRecords = fn;
   }
 
-  /** The options list of the request, validated: nothing is written yet. */
-  private parseOptionsList(raw: unknown): {
-    code: string;
-    name: string;
-    options: string[];
-  } {
-    if (typeof raw !== 'object' || raw === null || Array.isArray(raw))
-      throw new BadRequestException(
-        'The options list must have a code, a name and its options.',
-      );
-    const o = raw as Record<string, unknown>;
-    assertListCode(o.code);
-    const name = text(
-      o.name,
-      'The name of the options list',
-      MAX.name,
-    ) as string;
-    if (!Array.isArray(o.options) || o.options.length === 0)
-      throw new BadRequestException('Write at least one option.');
-    if (o.options.length > LIMITS.optionsInline)
-      throw new BadRequestException(
-        `A field can start with ${LIMITS.optionsInline} options at most; add the rest in the list afterwards.`,
-      );
-    const seen = new Set<string>();
-    const options: string[] = [];
-    for (const item of o.options) {
-      if (typeof item !== 'string')
-        throw new BadRequestException('Every option must be text.');
-      const v = item.trim();
-      if (!v) throw new BadRequestException('An option is empty.');
-      if (v.length > TEXT_MAX.text)
-        throw new BadRequestException(
-          `The option "${v.slice(0, 30)}…" admits ${TEXT_MAX.text} characters at most.`,
-        );
-      // The table's collation treats "Café" and "cafe" as one value and the
-      // field is unique: the insert would fail halfway otherwise.
-      const key = collationKey(v);
-      if (seen.has(key))
-        throw new BadRequestException(`The option "${v}" is repeated.`);
-      seen.add(key);
-      options.push(v);
-    }
-    return { code: o.code, name, options };
-  }
-
   /**
    * `collationKey` covers case and accents; the database also reads "ß" as
    * "ss", "Æ" as "AE" and ignores invisible characters. The table's own
@@ -737,10 +883,11 @@ export class ListsService {
 
   /**
    * A relation field and the list it points to, created together under ONE
-   * schema lock: options list → its `name` field → publish → records → the
-   * relation on the parent. Each step can be repeated with the same
-   * `request_id`: what is already done is recognised and skipped, so a failure
-   * in the middle is finished by retrying, never by cleaning up by hand.
+   * schema lock: options list → its `name` field and the columns of the grid
+   * → publish (one CREATE TABLE) → records → the relation on the parent. Each
+   * step can be repeated with the same `request_id`: what is already done is
+   * recognised and skipped, so a failure in the middle is finished by
+   * retrying, never by cleaning up by hand.
    */
   private async addFieldWithOptions(
     listId: number,
@@ -749,7 +896,7 @@ export class ListsService {
     actor: Actor,
     requestId?: string,
   ): Promise<FieldRow & { options_list: OptionsListInfo }> {
-    const opt = this.parseOptionsList(rawOptions);
+    const opt = parseOptionsList(rawOptions);
     if (
       requestId &&
       requestId.length + OPTIONS_SUFFIX.length > REQUEST_ID_MAX
@@ -790,6 +937,15 @@ export class ListsService {
           }
           await this.engine.settleList(lock, l.id);
           options = (await this.find(l.id)) as ListRow;
+          // Same columns too: rows written into other columns would lose
+          // the values the list has no field for, without a word.
+          const has = (await this.fields(l.id)).map(columnKey).sort();
+          const wants = ['name:text', ...opt.columns.map(columnKey)].sort();
+          if (has.join('|') !== wants.join('|')) {
+            throw new ConflictException(
+              'That operation id was already used for a different change. Start again from the screen.',
+            );
+          }
         }
       }
 
@@ -827,6 +983,22 @@ export class ListsService {
             undefined,
             actor,
           );
+          // The columns of the grid: optional fields of the same draft, so
+          // the publish below creates them in the same CREATE TABLE.
+          for (const c of opt.columns) {
+            await this.addFieldIn(
+              lock,
+              created.id,
+              {
+                ...c,
+                is_required: false,
+                is_unique: false,
+                is_indexed: false,
+              },
+              undefined,
+              actor,
+            );
+          }
         } catch (e) {
           // No table exists yet: only this request's catalog rows to remove.
           await this.main.query('DELETE FROM cl_fields WHERE list_id = ?', [
@@ -869,11 +1041,7 @@ export class ListsService {
       if ((await this.engine.countRows(options.table_name, lock.qr)) === 0) {
         if (!this.writeRecords)
           throw new Error('The records writer is not attached.');
-        await this.writeRecords(
-          options,
-          opt.options.map((name) => ({ name })),
-          actor.userId,
-        );
+        await this.writeRecords(options, opt.rows, actor.userId);
       }
 
       // e. The relation on the parent (a repeat finds it already there).
