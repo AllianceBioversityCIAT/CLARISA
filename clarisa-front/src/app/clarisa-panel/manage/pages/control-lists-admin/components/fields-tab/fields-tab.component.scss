@@ -2,9 +2,9 @@
 @use '../table-tablet';
 
 /*
- * Type, Rules and Options list take 53 % of the table; Status and the actions, 248 px. At the 930 px minimum
- * the field column keeps 189 px (930 × 0.47 − 248). A 1280 px laptop leaves 952 px beside the sidebar (measured),
- * 935 px with a classic scrollbar: 930 px fits both, so the table only scrolls sideways below 1280 px.
+ * From 1280 px: Type, Rules and Options list take 53 % of the table; Status and the actions, 248 px. At the 930 px
+ * minimum the field column keeps 189 px (930 × 0.47 − 248). A 1280 px laptop leaves 952 px beside the sidebar
+ * (measured), 935 px with a classic scrollbar: 930 px fits both. Below 1280 px, see the tighter columns further down.
  */
 @include table-tablet.wide-table(930px);
 
@@ -258,13 +258,73 @@ $table: '.ft-table.p-datatable';
   }
 }
 
-/* ---- wide enough for every column (see the minimum above): the actions need no edge of their own ---- */
-@media (min-width: 1280px) {
+/*
+ * ---- a tablet, a small laptop: the same six columns, drawn tighter ----
+ * Below 1280 px the table has between 573 px and 951 px (beside the sidebar from 901 px: window − 328; without it:
+ * window − 34, both measured; 17 px less with a classic scrollbar). Two steps, each with the room its field column needs:
+ * - 820–900 px and 1114–1279 px (769 px or more): the four columns take 472 px and the actions 148; at the 768 px
+ *   minimum the field keeps 148 px.
+ * - 721–819 px and 901–1113 px (less than that): they take 410 px and the type icon goes, the Type column says it in
+ *   words; at the 676 px minimum the field keeps 118 px. So a tablet standing (744, 768) and one lying down (1024)
+ *   show every column, the status included, with nothing to scroll.
+ */
+@media (min-width: 721px) and (max-width: 1279px) {
+  :host ::ng-deep #{$table} {
+    --ft-type: 112px;
+    --ft-rules: 150px;
+    --ft-options: 116px;
+    --ft-status: 94px;
+
+    .p-datatable-table {
+      min-width: 768px;
+    }
+  }
+}
+
+@media (min-width: 721px) and (max-width: 819px), (min-width: 901px) and (max-width: 1113px) {
+  .ft-field__icon {
+    display: none;
+  }
+
+  :host ::ng-deep #{$table} {
+    --ft-type: 112px;
+    --ft-rules: 100px;
+    --ft-options: 106px;
+    --ft-status: 92px;
+
+    .p-datatable-table {
+      min-width: 676px;
+    }
+  }
+}
+
+/* Narrower than its minimum (a window of 901–1023 px, beside the sidebar) the table slides under the actions, which
+   stay in sight. Their edge is a short fade over what goes beneath them, the sign that there is more to the left, and
+   not a rule drawn down the table. */
+@media (min-width: 721px) {
   :host ::ng-deep #{$table} {
     .p-datatable-thead > tr > th.cl-sticky-end,
     .p-datatable-tbody > tr > td.cl-sticky-end {
       box-shadow: none;
     }
+
+    .p-datatable-tbody > tr > td.cl-sticky-end::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: -14px;
+      width: 14px;
+      background: linear-gradient(to left, rgba(16, 36, 28, 0.14), rgba(16, 36, 28, 0));
+      pointer-events: none;
+    }
+  }
+}
+
+/* Wide enough for every column, classic scrollbar included (676 + 34 + 17 = 727; 676 + 328 + 17 = 1021): no edge. */
+@media (min-width: 727px) and (max-width: 900px), (min-width: 1024px) {
+  :host ::ng-deep #{$table} .p-datatable-tbody > tr > td.cl-sticky-end::before {
+    content: none;
   }
 }
 
@@ -337,5 +397,11 @@ $table: '.ft-table.p-datatable';
       flex: 1 1 0;
       min-width: 0;
     }
+  }
+
+  /* A button with words gives the room of its icon to them, so they do not break in two lines beside it. */
+  :host ::ng-deep .ft-empty .p-button .p-button-icon,
+  :host ::ng-deep .cl-danger .btn-caution .p-button-icon {
+    display: none;
   }
 }

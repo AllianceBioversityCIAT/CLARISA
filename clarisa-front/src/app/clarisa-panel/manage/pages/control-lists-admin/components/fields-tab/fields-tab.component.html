@@ -19,13 +19,14 @@
   [styleClass]="detail.fields.length ? 'p-datatable-sm admin-table ft-table' : 'p-datatable-sm admin-table ft-table ft-table--empty'"
   responsiveLayout="scroll">
   <ng-template pTemplate="header">
-    <!-- No column names over an empty list: a header bar for nothing read as a broken table. -->
+    <!-- No column names over an empty list: a header bar for nothing read as a broken table.
+         The widths are the wide table's; between a phone and 1280 px the stylesheet sets the four variables tighter. -->
     <tr *ngIf="detail.fields.length">
       <th scope="col" class="cl-flex-col">Field</th>
-      <th scope="col" style="width: 14%">Type</th>
-      <th scope="col" style="width: 22%">Rules</th>
-      <th scope="col" style="width: 17%">Options list</th>
-      <th scope="col" style="width: 100px">Status</th>
+      <th scope="col" style="width: var(--ft-type, 14%)">Type</th>
+      <th scope="col" style="width: var(--ft-rules, 22%)">Rules</th>
+      <th scope="col" style="width: var(--ft-options, 17%)">Options list</th>
+      <th scope="col" style="width: var(--ft-status, 100px)">Status</th>
       <th scope="col" class="cl-sticky-end ft-actions" style="width: 148px"><span class="cl-sr-only">Actions</span></th>
     </tr>
   </ng-template>

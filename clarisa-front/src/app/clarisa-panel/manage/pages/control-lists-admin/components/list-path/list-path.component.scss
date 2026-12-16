@@ -170,4 +170,9 @@
       clip: auto;
     }
   }
+
+  /* The action says what it does in words: its icon gives them its room, so «Publish list» stays on one line. */
+  :host ::ng-deep .path__action .p-button-icon {
+    display: none;
+  }
 }

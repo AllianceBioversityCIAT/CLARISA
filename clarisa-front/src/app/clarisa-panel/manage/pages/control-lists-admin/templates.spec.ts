@@ -892,8 +892,17 @@ describe('the fields tab as drawn', () => {
     const heads = Array.from(f.nativeElement.querySelectorAll('thead th')) as HTMLElement[];
     expect(heads[0].classList.contains('cl-flex-col')).toBe(true);
     expect(heads.map(h => (h.textContent ?? '').trim())).toEqual(['Field', 'Type', 'Rules', 'Options list', 'Status', 'Actions']);
+    // Each width is a variable with the wide table's value as its fallback: below 1280 px the stylesheet sets the four tighter.
+    expect(heads.map(h => h.getAttribute('style'))).toEqual([
+      null,
+      'width: var(--ft-type, 14%);',
+      'width: var(--ft-rules, 22%);',
+      'width: var(--ft-options, 17%);',
+      'width: var(--ft-status, 100px);',
+      'width: 148px;'
+    ]);
     // A fixed table gives the column without a width what is left: 47 % of the table minus the 248 px of Status and the actions.
-    const widths = heads.map(h => h.style.width);
+    const widths = heads.map(h => /([\d.]+(?:%|px))\)?;$/.exec(h.getAttribute('style') ?? '')?.[1] ?? '');
     expect(widths).toEqual(['', '14%', '22%', '17%', '100px', '148px']);
     const share = widths.filter(w => w.endsWith('%')).reduce((sum, w) => sum + parseFloat(w), 0);
     const fixed = widths.filter(w => w.endsWith('px')).reduce((sum, w) => sum + parseInt(w, 10), 0);
