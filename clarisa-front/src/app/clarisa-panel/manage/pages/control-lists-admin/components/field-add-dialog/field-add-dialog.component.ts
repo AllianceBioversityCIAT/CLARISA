@@ -6,11 +6,18 @@ import { codeProblem, isUsableCode, suggestCode } from '../../utils/code-suggest
 import { LIMITS } from '../../utils/limits';
 import { cannotIndex, RULE_HINTS } from '../../utils/field-rules';
 import { freeCode, optionsProblem, parseOptions, TypeChoice, typeChoices } from '../../utils/field-types';
+import { gridBody, gridNames, gridProblems, isGridDirty, newGrid, OptionsGrid, setNames } from '../../utils/options-grid';
 import { FieldTypePickerComponent } from '../field-type-picker/field-type-picker.component';
 import { WriteDialogBase } from '../write-dialog.base';
 
 /** Where the options of an «Options» field come from. */
 export type OptionsSource = 'new' | 'existing';
+
+/**
+ * Width of the dialog by number of added columns, never wider than the window.
+ * The same objects every time, so the dialog is not restyled on each check.
+ */
+const DIALOG_WIDTHS = ['42rem', '48rem', '56rem', '64rem', '72rem'].map(width => ({ width, maxWidth: '94vw' }));
 
 @Component({
   selector: 'app-cl-field-add-dialog',
@@ -45,7 +52,8 @@ export class FieldAddDialogComponent extends WriteDialogBase<FieldRow> {
 
   source: OptionsSource = 'new';
   relationListId: number | null = null;
-  optionsText = '';
+  /** The options written here, as a sheet: a name per row and the columns the person adds. */
+  grid: OptionsGrid = newGrid();
   optionsName = '';
   optionsCode = '';
   optionsOpen = false;
@@ -71,12 +79,41 @@ export class FieldAddDialogComponent extends WriteDialogBase<FieldRow> {
     this.codeEdited = false;
     this.source = 'new';
     this.relationListId = null;
-    this.optionsText = '';
+    this.grid = newGrid();
     this.optionsName = '';
     this.optionsCode = '';
     this.optionsOpen = false;
     this.optionsNameEdited = false;
     this.optionsCodeEdited = false;
+  }
+
+  /** The names of the options, one per line: what the box before the sheet held. Setting it fills the Name column. */
+  get optionsText(): string {
+    return gridNames(this.grid).join('\n');
+  }
+
+  set optionsText(text: string) {
+    setNames(this.grid, parseOptions(text));
+  }
+
+  /** How wide the dialog is, from 0 (its usual width) up: one step per column added to the sheet. */
+  private get widthStep(): number {
+    return Math.min(this.isRelation && this.source === 'new' ? this.grid.columns.length : 0, DIALOG_WIDTHS.length - 1);
+  }
+
+  /** The dialog grows with the sheet: each added column asks for more room, up to what a wide screen gives. */
+  get dialogStyle(): { width: string; maxWidth: string } {
+    return DIALOG_WIDTHS[this.widthStep];
+  }
+
+  /**
+   * The class of the dialog names its width step. It is also what makes the
+   * dialog redraw: PrimeNG's dialog checks itself only when one of its inputs
+   * changes, and Angular does not count `style` as one (it is set through the
+   * styling path, which does not wake an OnPush component).
+   */
+  get dialogClass(): string {
+    return `admin-dialog af-dialog af-dialog--step-${this.widthStep}`;
   }
 
   get chosenType(): TypeChoice | null {
@@ -121,11 +158,15 @@ export class FieldAddDialogComponent extends WriteDialogBase<FieldRow> {
   }
 
   get options(): string[] {
-    return parseOptions(this.optionsText);
+    return gridNames(this.grid);
   }
 
+  /** Why the sheet cannot be saved, or `''`. The sheet itself shows every problem on its cell. */
   get optionsError(): string {
-    return optionsProblem(this.options);
+    const names = optionsProblem(this.options.filter(name => name !== ''));
+    if (names) return names;
+    const first = gridProblems(this.grid)[0];
+    return first ? `${first.where}: ${first.message}` : '';
   }
 
   get optionsCodeTaken(): boolean {
@@ -152,7 +193,7 @@ export class FieldAddDialogComponent extends WriteDialogBase<FieldRow> {
 
   /** Typed content: the label, the options or a code the person wrote by hand. */
   protected override isDirty(): boolean {
-    return this.label.trim() !== '' || this.optionsText.trim() !== '' || this.codeEdited || this.optionsNameEdited || this.optionsCodeEdited;
+    return this.label.trim() !== '' || isGridDirty(this.grid) || this.codeEdited || this.optionsNameEdited || this.optionsCodeEdited;
   }
 
   get valid(): boolean {
@@ -237,7 +278,7 @@ export class FieldAddDialogComponent extends WriteDialogBase<FieldRow> {
       is_unique: this.isUnique && !this.longText,
       is_indexed: this.isIndexed && !this.longText,
       ...(this.isRelation && !withOptions && this.relationListId !== null ? { relation_list_id: this.relationListId } : {}),
-      ...(withOptions ? { options_list: { code: this.optionsCode, name: this.optionsName.trim(), options } } : {})
+      ...(withOptions ? { options_list: { code: this.optionsCode, name: this.optionsName.trim(), ...gridBody(this.grid) } } : {})
     };
     const body: NewFieldBody = { ...content, request_id: this.requestIdFor({ listId, ...content }) };
     this.write(

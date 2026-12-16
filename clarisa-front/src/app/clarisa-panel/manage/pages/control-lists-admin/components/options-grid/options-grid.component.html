@@ -1,0 +1,246 @@
+<div class="og" [class.is-disabled]="disabled">
+  <div class="og__frame">
+    <div class="og__scroll">
+      <table class="og__table" role="grid" [attr.aria-labelledby]="labelledBy || null" [attr.aria-rowcount]="grid.rows.length + 1">
+        <thead>
+          <tr>
+            <th scope="col" class="og__num"><span class="og-sr">Row</span></th>
+            <th scope="col" class="og__head og__head--name">
+              <span class="og__head-fixed"><span>Name</span><small>required</small></span>
+            </th>
+            <th
+              scope="col"
+              class="og__head"
+              *ngFor="let col of grid.columns; let c = index; trackBy: trackCol"
+              [class.is-bad]="!!headBad(col)"
+              [class.is-editing]="editing === col">
+              <span class="og__head-in">
+                <button
+                  type="button"
+                  class="og__type"
+                  [disabled]="disabled"
+                  [attr.aria-label]="'Type of column ' + (col.label || c + 2) + ': ' + typeOf(col).label + '. Change'"
+                  [attr.aria-expanded]="editing === col"
+                  [attr.title]="typeOf(col).label"
+                  (click)="toggleSettings(col)">
+                  <i class="pi" [ngClass]="typeOf(col).icon" aria-hidden="true"></i>
+                </button>
+                <input
+                  type="text"
+                  class="og__head-input"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="Column name"
+                  [attr.data-head]="col.id"
+                  [attr.aria-label]="'Name of column ' + (c + 2)"
+                  [attr.aria-invalid]="headBad(col) ? 'true' : null"
+                  [attr.maxlength]="limits.fieldLabel"
+                  [ngModel]="col.label"
+                  (ngModelChange)="onLabel(col, $event)"
+                  [ngModelOptions]="{ standalone: true }"
+                  (keydown)="onHeadKey($event, c)"
+                  [disabled]="disabled" />
+                <button
+                  type="button"
+                  class="og__gear"
+                  [disabled]="disabled"
+                  [attr.aria-label]="'Settings of column ' + (col.label || c + 2)"
+                  [attr.aria-expanded]="editing === col"
+                  (click)="toggleSettings(col)">
+                  <i class="pi" [ngClass]="editing === col ? 'pi-chevron-up' : 'pi-chevron-down'" aria-hidden="true"></i>
+                </button>
+              </span>
+            </th>
+            <th scope="col" class="og__tail">
+              <button
+                type="button"
+                class="og__add-col"
+                [disabled]="disabled || !canAddColumn"
+                [attr.title]="canAddColumn ? 'Add column' : 'An options list takes ' + maxColumns + ' columns at most besides Name'"
+                aria-label="Add column"
+                (click)="addColumn()">
+                <i class="pi pi-plus" aria-hidden="true"></i><span class="og__add-col-text">Add column</span>
+              </button>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let row of grid.rows; let r = index; trackBy: trackRow" class="og__row">
+            <th scope="row" class="og__num">{{ r + 1 }}</th>
+            <td class="og__cell" [class.is-bad]="!!nameBad(r)">
+              <input
+                type="text"
+                class="og__input"
+                autocomplete="off"
+                [attr.data-r]="r"
+                data-c="0"
+                [attr.aria-label]="'Name, row ' + (r + 1)"
+                [attr.aria-invalid]="nameBad(r) ? 'true' : null"
+                [attr.title]="nameBad(r) || null"
+                [attr.placeholder]="r === 0 ? 'Cereal' : r === 1 ? 'Root' : r === 2 ? 'Legume' : null"
+                [ngModel]="row.name"
+                (ngModelChange)="setName(row, $event)"
+                [ngModelOptions]="{ standalone: true }"
+                (keydown)="onKey($event, r, 0)"
+                (paste)="onPaste($event, r, 0)"
+                [disabled]="disabled" />
+            </td>
+            <td
+              class="og__cell"
+              *ngFor="let col of grid.columns; let c = index; trackBy: trackCol"
+              [class.is-bad]="!!cellBad(r, c)"
+              [class.og__cell--num]="col.type === 'integer' || col.type === 'decimal'"
+              [class.og__cell--tick]="col.type === 'boolean'"
+              [ngSwitch]="col.type">
+              <label class="og__tick" *ngSwitchCase="'boolean'">
+                <input
+                  type="checkbox"
+                  [attr.data-r]="r"
+                  [attr.data-c]="c + 1"
+                  [attr.aria-label]="(col.label || 'Column ' + (c + 2)) + ', row ' + (r + 1)"
+                  [attr.aria-invalid]="cellBad(r, c) ? 'true' : null"
+                  [checked]="ticked(row, col)"
+                  (change)="toggle(row, col, $any($event.target).checked)"
+                  (keydown)="onKey($event, r, c + 1)"
+                  (paste)="onPaste($event, r, c + 1)"
+                  [disabled]="disabled" />
+              </label>
+              <input
+                *ngSwitchCase="'date'"
+                type="date"
+                class="og__input"
+                [attr.data-r]="r"
+                [attr.data-c]="c + 1"
+                [attr.aria-label]="(col.label || 'Column ' + (c + 2)) + ', row ' + (r + 1)"
+                [attr.aria-invalid]="cellBad(r, c) ? 'true' : null"
+                [attr.title]="cellBad(r, c) || null"
+                [ngModel]="dateValue(row, col)"
+                (ngModelChange)="setCell(row, col, $event)"
+                [ngModelOptions]="{ standalone: true }"
+                (keydown)="onKey($event, r, c + 1)"
+                (paste)="onPaste($event, r, c + 1)"
+                [disabled]="disabled" />
+              <textarea
+                *ngSwitchCase="'long_text'"
+                class="og__input og__input--long"
+                autocomplete="off"
+                [attr.rows]="lines(row, col)"
+                [attr.data-r]="r"
+                [attr.data-c]="c + 1"
+                [attr.aria-label]="(col.label || 'Column ' + (c + 2)) + ', row ' + (r + 1)"
+                [attr.aria-invalid]="cellBad(r, c) ? 'true' : null"
+                [attr.title]="cellBad(r, c) || null"
+                [ngModel]="text(row, col)"
+                (ngModelChange)="setCell(row, col, $event)"
+                [ngModelOptions]="{ standalone: true }"
+                (keydown)="onKey($event, r, c + 1)"
+                (paste)="onPaste($event, r, c + 1)"
+                [disabled]="disabled"></textarea>
+              <input
+                *ngSwitchDefault
+                type="text"
+                class="og__input"
+                autocomplete="off"
+                [attr.inputmode]="
+                  col.type === 'integer'
+                    ? 'numeric'
+                    : col.type === 'decimal'
+                      ? 'decimal'
+                      : col.type === 'url'
+                        ? 'url'
+                        : col.type === 'email'
+                          ? 'email'
+                          : null
+                "
+                [attr.data-r]="r"
+                [attr.data-c]="c + 1"
+                [attr.aria-label]="(col.label || 'Column ' + (c + 2)) + ', row ' + (r + 1)"
+                [attr.aria-invalid]="cellBad(r, c) ? 'true' : null"
+                [attr.title]="cellBad(r, c) || null"
+                [ngModel]="text(row, col)"
+                (ngModelChange)="setCell(row, col, $event)"
+                [ngModelOptions]="{ standalone: true }"
+                (keydown)="onKey($event, r, c + 1)"
+                (paste)="onPaste($event, r, c + 1)"
+                [disabled]="disabled" />
+            </td>
+            <td class="og__tail">
+              <button
+                type="button"
+                class="og__remove"
+                tabindex="-1"
+                [disabled]="disabled"
+                [attr.aria-label]="'Remove row ' + (r + 1)"
+                (click)="removeRow(r)">
+                <i class="pi pi-times" aria-hidden="true"></i>
+              </button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <section class="og__settings" *ngIf="editing as col" [attr.aria-label]="'Settings of column ' + col.label">
+      <header class="og__settings-head">
+        <strong>Column «{{ col.label || 'unnamed' }}»</strong>
+        <button type="button" class="og__link og__link--danger" [disabled]="disabled" (click)="removeColumn(col)">
+          <i class="pi pi-trash" aria-hidden="true"></i> Remove column
+        </button>
+        <button type="button" class="og__link" (click)="editing = null">Done</button>
+      </header>
+      <div class="og__types" role="radiogroup" aria-label="What this column holds">
+        <button
+          type="button"
+          role="radio"
+          class="og__type-chip"
+          *ngFor="let t of types"
+          [class.is-on]="col.type === t.value"
+          [attr.aria-checked]="col.type === t.value"
+          [attr.data-type]="t.value"
+          [disabled]="disabled"
+          (click)="setType(col, t.value)">
+          <i class="pi" [ngClass]="t.icon" aria-hidden="true"></i>{{ t.label }}
+        </button>
+      </div>
+      <label class="og__code">
+        <span>Code</span>
+        <input
+          type="text"
+          class="cl-mono"
+          autocomplete="off"
+          spellcheck="false"
+          [attr.maxlength]="limits.code"
+          [attr.aria-invalid]="headBad(col) ? 'true' : null"
+          [ngModel]="col.code"
+          (ngModelChange)="onCode(col, $event)"
+          [ngModelOptions]="{ standalone: true }"
+          (keydown.enter)="$event.preventDefault()"
+          [disabled]="disabled" />
+        <small>Its name in the public address of the options list.</small>
+      </label>
+    </section>
+
+    <div class="og__foot">
+      <button type="button" class="og__add-row" [disabled]="disabled || !canAddRow" (click)="addRow()">
+        <i class="pi pi-plus" aria-hidden="true"></i> Add row
+      </button>
+      <span class="og__count" aria-live="polite"
+        >{{ count }} {{ count === 1 ? 'option' : 'options' }}<ng-container *ngIf="!canAddRow"> · the most a field can start with</ng-container
+        ><span class="og__count-bad" *ngIf="problems.length"> · {{ problems.length }} to fix</span></span
+      >
+    </div>
+  </div>
+
+  <ul class="og__problems" role="alert" *ngIf="problems.length">
+    <li *ngFor="let p of shownProblems; trackBy: trackProblem">
+      <i class="pi pi-times-circle" aria-hidden="true"></i>
+      <span
+        ><strong>{{ p.where }}:</strong> {{ p.message }}</span
+      >
+    </li>
+    <li *ngIf="moreProblems">
+      <span class="og__problems-more">and {{ moreProblems }} more.</span>
+    </li>
+  </ul>
+  <p class="og__note" role="status" *ngIf="pasteNote"><i class="pi pi-info-circle" aria-hidden="true"></i> {{ pasteNote }}</p>
+</div>

@@ -78,8 +78,14 @@ export interface NewFieldBody {
   is_unique: boolean;
   is_indexed: boolean;
   relation_list_id?: number;
-  /** Instead of `relation_list_id`: the back creates this list with these options and relates the field to it. */
-  options_list?: { code: string; name: string; options: string[] };
+  /**
+   * Instead of `relation_list_id`: the back creates this list with these options and relates the field to it.
+   * Names only (`options`), or a sheet: the columns besides the name and one object per option (`columns` + `rows`).
+   */
+  options_list?: { code: string; name: string } & (
+    | { options: string[] }
+    | { columns: { code: string; label: string; type: string }[]; rows: Record<string, string | number | boolean | null>[] }
+  );
   request_id: string;
 }
 
