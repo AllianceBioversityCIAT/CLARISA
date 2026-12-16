@@ -1,12 +1,28 @@
 import {
   GUARDS_METADATA,
+  INTERCEPTORS_METADATA,
   METHOD_METADATA,
   PATH_METADATA,
 } from '@nestjs/common/constants';
-import { RequestMethod } from '@nestjs/common';
+import {
+  INestApplication,
+  NotFoundException,
+  RequestMethod,
+} from '@nestjs/common';
+import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { ExceptionsFilter } from '../../shared/filters/exceptions.filter';
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard';
 import { PermissionGuard } from '../../shared/guards/permission.guard';
+import { ResponseFormattingInterceptor } from '../../shared/interceptors/response-formatting.interceptor';
+import { of } from 'rxjs';
+import { UserAccessService } from '../user/user-access.service';
 import { ControlListsEnabledGuard } from './control-lists-enabled.guard';
+import { DataService } from './data.service';
+import { EngineService } from './engine/engine.service';
+import { ListsService } from './lists.service';
+import { NoStoreInterceptor } from './no-store.interceptor';
 import {
   ControlListsAdminController,
   ControlListsPublicController,
@@ -77,5 +93,102 @@ describe('control lists · route guards', () => {
       );
       expect([name, method]).toEqual([name, RequestMethod.GET]);
     }
+  });
+});
+
+/**
+ * The admin answers change after every write. Without a cache rule a browser
+ * may answer the re-read after a write from its cache (Safari, 2026-12-16:
+ * «Field added» while the table stayed at 0 until the page was reloaded).
+ */
+describe('control lists · admin answers are never cached', () => {
+  it('the admin controller carries the no-store interceptor', () => {
+    const interceptors = Reflect.getMetadata(
+      INTERCEPTORS_METADATA,
+      ControlListsAdminController,
+    );
+    expect(interceptors).toContain(NoStoreInterceptor);
+  });
+
+  it('the interceptor marks every answer no-store', (done) => {
+    const setHeader = jest.fn();
+    const ctx: any = {
+      switchToHttp: () => ({ getResponse: () => ({ setHeader }) }),
+    };
+    new NoStoreInterceptor()
+      .intercept(ctx, { handle: () => of({ ok: true }) })
+      .subscribe((v) => {
+        expect(v).toEqual({ ok: true });
+        expect(setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+        done();
+      });
+  });
+
+  describe('over HTTP, production filter and interceptor', () => {
+    let app: INestApplication;
+    const lists = { detail: jest.fn(), publicDirectory: jest.fn() };
+    const pass = { canActivate: () => true };
+
+    beforeAll(async () => {
+      const moduleRef = await Test.createTestingModule({
+        controllers: [
+          ControlListsAdminController,
+          ControlListsPublicController,
+        ],
+        providers: [
+          { provide: ListsService, useValue: lists },
+          { provide: DataService, useValue: {} },
+          { provide: EngineService, useValue: {} },
+          {
+            provide: UserAccessService,
+            useValue: {
+              getAccess: async () => ({ userId: 1, roles: [], isSuper: true }),
+            },
+          },
+          { provide: APP_FILTER, useClass: ExceptionsFilter },
+          { provide: APP_INTERCEPTOR, useClass: ResponseFormattingInterceptor },
+        ],
+      })
+        // Only the reply headers are under test: the guards let it through.
+        .overrideGuard(ControlListsEnabledGuard)
+        .useValue(pass)
+        .overrideGuard(JwtAuthGuard)
+        .useValue(pass)
+        .overrideGuard(PermissionGuard)
+        .useValue(pass)
+        .compile();
+      app = moduleRef.createNestApplication();
+      await app.init();
+    });
+
+    afterAll(async () => {
+      await app.close();
+    });
+
+    it('an admin read answers no-store', async () => {
+      lists.detail.mockResolvedValue({ id: 5, fields: [] });
+      const res = await request(app.getHttpServer()).get(
+        '/admin/schema/lists/5',
+      );
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ id: 5, fields: [] });
+      expect(res.headers['cache-control']).toBe('no-store');
+    });
+
+    it('an admin read that fails keeps its status and is no-store too', async () => {
+      lists.detail.mockRejectedValue(new NotFoundException('No such list.'));
+      const res = await request(app.getHttpServer()).get(
+        '/admin/schema/lists/5',
+      );
+      expect(res.status).toBe(404);
+      expect(res.headers['cache-control']).toBe('no-store');
+    });
+
+    it('the public reads are left as they were: no cache rule', async () => {
+      lists.publicDirectory.mockResolvedValue([]);
+      const res = await request(app.getHttpServer()).get('/');
+      expect(res.status).toBe(200);
+      expect(res.headers['cache-control']).toBeUndefined();
+    });
   });
 });
