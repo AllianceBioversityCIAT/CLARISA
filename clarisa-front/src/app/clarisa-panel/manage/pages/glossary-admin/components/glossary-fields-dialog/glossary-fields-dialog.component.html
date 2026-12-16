@@ -11,8 +11,8 @@
   <!-- ------------------------------------------------------------ list -->
   <ng-container *ngIf="view === 'list'">
     <p class="fields-intro">
-      Every term of <strong>{{ groupName }}</strong> is filled in with these fields. A group also gets the fields of its parent groups; those can only
-      be changed in the group that owns them.
+      Every term of <strong>{{ groupName }}</strong> is filled in with these fields. They show in the term form, and their values under each term in
+      the table. A group also gets the fields of its parent groups; those can only be changed in the group that owns them.
     </p>
 
     <div class="fields-empty" *ngIf="!fields.length">
@@ -31,7 +31,9 @@
             <code>{{ field.code }}</code>
             <span class="chip">{{ typeLabels[field.type] || field.type }}</span>
             <span class="chip chip--required" *ngIf="field.required">Required</span>
-            <span class="chip chip--inherited" *ngIf="field.inherited_from">Inherited from {{ field.inherited_from }}</span>
+            <span class="chip chip--inherited" *ngIf="field.inherited_from"
+              >Inherited from {{ groupLabels[field.inherited_from] || field.inherited_from }}</span
+            >
           </span>
           <span class="field-row__help" *ngIf="field.help">{{ field.help }}</span>
         </div>
@@ -72,7 +74,7 @@
         [class.is-active]="addMode === 'new'"
         [attr.aria-selected]="addMode === 'new'"
         (click)="setAddMode('new')">
-        <span>Create a new field</span>
+        <span>New field</span>
       </button>
       <button
         type="button"
@@ -81,7 +83,7 @@
         [class.is-active]="addMode === 'existing'"
         [attr.aria-selected]="addMode === 'existing'"
         (click)="setAddMode('existing')">
-        <span>Use an existing field</span>
+        <span>Existing field</span>
       </button>
     </nav>
 

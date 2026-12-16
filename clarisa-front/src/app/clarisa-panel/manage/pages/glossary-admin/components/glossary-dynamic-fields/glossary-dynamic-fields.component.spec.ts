@@ -92,6 +92,17 @@ describe('GlossaryDynamicFieldsComponent', () => {
     expect(el.textContent).toContain('from glossary');
   });
 
+  it('a link without http(s) says how to write it, not that the filled field is required', () => {
+    const el = render([field('website', 'url', { label: 'Website' })]);
+    const control = fixture.componentInstance.group.get('website')!;
+    control.setValue('www.cgiar.org');
+    control.markAsTouched();
+    fixture.detectChanges();
+
+    expect(el.querySelector('.field-error')?.textContent).toContain('starts with http:// or https://');
+    expect(el.querySelector('.field-error')?.textContent).not.toContain('required');
+  });
+
   it('draws nothing for a group with no dynamic field', () => {
     const el = render([]);
     expect(el.querySelector('.dynamic-fields')).toBeNull();

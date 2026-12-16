@@ -103,6 +103,10 @@ export function buildExtraGroup(
     if (field.required) {
       validators.push(field.type === 'multi_text' ? requiredLines : Validators.required);
     }
+    if (field.type === 'date') {
+      // The API stores YYYY-MM-DD; a date typed another way is refused here, with a message.
+      validators.push(Validators.pattern(/^\d{4}-\d{2}-\d{2}$/));
+    }
     if (field.type === 'url') {
       // Same rule as the back (`custom-fields.ts`): http(s) only, at most 1000
       // characters. Caught here, the term is never saved without its values.
@@ -157,4 +161,18 @@ export function extraPayload(
     payload[field.code] = next;
   }
   return payload;
+}
+
+/**
+ * Text that reaches a date input without typing (pasted with the mouse, autofill) never
+ * reaches the form: the picker only reads keystrokes. On blur the form takes what the input
+ * shows, so its YYYY-MM-DD check refuses it instead of saving the old or an empty date.
+ */
+export function syncTypedDate(event: Event | null | undefined, control: AbstractControl | null | undefined): void {
+  const text = ((event?.target as HTMLInputElement | null)?.value ?? '').trim();
+  if (!control || !text || text === (control.value ?? '')) {
+    return;
+  }
+  control.setValue(text);
+  control.markAsTouched();
 }

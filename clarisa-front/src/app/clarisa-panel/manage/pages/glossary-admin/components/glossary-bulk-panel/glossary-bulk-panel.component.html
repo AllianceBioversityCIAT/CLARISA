@@ -1,8 +1,8 @@
 <div class="panel-header">
   <div>
-    <h1 class="panel-header__title">Bulk upload</h1>
     <p class="panel-header__desc">
-      Load many terms at once from a CSV/Excel file or from a paste. Nothing is written until the summary is reviewed and confirmed.
+      Load many terms at once from a CSV/Excel file or from a paste. The terms go into <strong>prms-glossary</strong>, the group published in the
+      public glossary. Nothing is written until the summary is reviewed and confirmed.
     </p>
   </div>
   <div class="panel-header__actions">
@@ -75,9 +75,11 @@
   <div class="source-recap">
     <i class="pi pi-check-circle"></i>
     <span>
-      <strong>{{ table.rows.length }}</strong> row(s) read from <strong>{{ table.sourceName }}</strong> — {{ table.headers.length }} column(s) with
-      content
-      <span class="source-recap__aside" *ngIf="emptyColumnCount">({{ emptyColumnCount }} empty column(s) ignored)</span>
+      <strong>{{ table.rows.length }}</strong> {{ table.rows.length === 1 ? 'row' : 'rows' }} read from <strong>{{ table.sourceName }}</strong> —
+      {{ table.headers.length }} {{ table.headers.length === 1 ? 'column' : 'columns' }} with content
+      <span class="source-recap__aside" *ngIf="emptyColumnCount"
+        >({{ emptyColumnCount }} empty {{ emptyColumnCount === 1 ? 'column' : 'columns' }} ignored)</span
+      >
     </span>
     <button pButton type="button" label="Change source" class="p-button-text p-button-sm" (click)="backToSource()"></button>
   </div>
@@ -85,8 +87,8 @@
   <p class="mapping-note" *ngIf="hiddenColumnCount">
     <i class="pi pi-info-circle"></i>
     <span>
-      This sheet also carries <strong>{{ hiddenColumnCount }}</strong> unnamed column(s); only the first {{ maxGeneratedColumns }} are listed. If the
-      column you need is not there, give it a header in the spreadsheet and read the file again.
+      This sheet also carries <strong>{{ hiddenColumnCount }}</strong> unnamed {{ hiddenColumnCount === 1 ? 'column' : 'columns' }}; only the first
+      {{ maxGeneratedColumns }} are listed. If the column you need is not there, give it a header in the spreadsheet and read the file again.
     </span>
   </p>
 
@@ -343,15 +345,16 @@
   <p class="review-notice" *ngIf="hasReactivations">
     <i class="pi pi-info-circle"></i>
     <span>
-      <strong>{{ preview.summary.to_reactivate }}</strong> term(s) in this file were deactivated on purpose. Importing them publishes them again —
-      check the <em>To reactivate</em> filter if that is not what you want.
+      <strong>{{ preview.summary.to_reactivate }}</strong> {{ preview.summary.to_reactivate === 1 ? 'term' : 'terms' }} in this file were deactivated
+      on purpose. Importing them publishes them again — check the <em>To reactivate</em> filter if that is not what you want.
     </span>
   </p>
 
   <p class="review-warning" *ngIf="hasInvalidRows">
     <i class="pi pi-exclamation-triangle"></i>
-    There are <strong>{{ preview.summary.invalid }}</strong> row(s) with errors. Fix them in the source and read it again — nothing will be written
-    while errors remain.
+    There {{ preview.summary.invalid === 1 ? 'is' : 'are' }} <strong>{{ preview.summary.invalid }}</strong>
+    {{ preview.summary.invalid === 1 ? 'row' : 'rows' }} with errors. Fix them in the source and read it again — nothing will be written while errors
+    remain.
   </p>
 
   <div class="review-toolbar">
@@ -364,7 +367,7 @@
       (onChange)="applyActionFilter()"
       (onShow)="onDropdownShow($event)">
     </p-dropdown>
-    <span class="review-toolbar__count">Showing {{ reviewRows.length }} row(s)</span>
+    <span class="review-toolbar__count">Showing {{ reviewRows.length }} {{ reviewRows.length === 1 ? 'row' : 'rows' }}</span>
   </div>
 
   <p-table [value]="reviewRows" [rows]="20" [paginator]="reviewRows.length > 20" styleClass="p-datatable-sm admin-table" responsiveLayout="scroll">
@@ -416,7 +419,7 @@
     <button
       pButton
       type="button"
-      [label]="'Load ' + writableCount + ' term(s)'"
+      [label]="'Load ' + writableCount + (writableCount === 1 ? ' term' : ' terms')"
       icon="pi pi-cloud-upload"
       class="btn-brand"
       [disabled]="hasInvalidRows || !hasWritableRows"
@@ -431,10 +434,15 @@
     <i class="pi pi-check-circle done-block__icon"></i>
     <h3 class="done-block__title">Glossary updated</h3>
     <p class="done-block__desc">
-      <strong>{{ result.summary.to_create }}</strong> term(s) created and <strong>{{ result.summary.to_update }}</strong> updated.
+      <strong>{{ result.summary.to_create }}</strong> created, <strong>{{ result.summary.to_update }}</strong> updated
+      <ng-container *ngIf="result.summary.to_reactivate">
+        and <strong>{{ result.summary.to_reactivate }}</strong> activated again</ng-container
+      >
+      in prms-glossary.
       <span *ngIf="result.summary.skipped">{{ result.summary.skipped }} were left untouched.</span>
     </p>
     <div class="wizard-actions wizard-actions--center">
+      <button pButton type="button" label="See the terms" icon="pi pi-list" class="p-button-outlined" (click)="seeTerms.emit()"></button>
       <button pButton type="button" label="Load another batch" icon="pi pi-plus" class="btn-brand" (click)="startOver()"></button>
     </div>
   </div>

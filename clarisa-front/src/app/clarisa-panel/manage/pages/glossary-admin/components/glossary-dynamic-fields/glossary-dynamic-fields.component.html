@@ -3,7 +3,7 @@
     <div class="field" *ngIf="hasControl(field.code)">
       <label [attr.for]="'dyn-' + field.code">
         {{ field.label }} <span class="required" *ngIf="field.required" aria-label="required">*</span>
-        <span class="dynamic-fields__origin" *ngIf="field.inherited_from">from {{ field.inherited_from }}</span>
+        <span class="dynamic-fields__origin" *ngIf="field.inherited_from">from {{ groupLabels[field.inherited_from] || field.inherited_from }}</span>
       </label>
 
       <ng-container [ngSwitch]="field.type">
@@ -33,7 +33,8 @@
           [keepInvalid]="true"
           appendTo="body"
           styleClass="full-width"
-          panelStyleClass="admin-dropdown-panel"></p-calendar>
+          panelStyleClass="admin-dropdown-panel"
+          (onBlur)="syncDate($event, field.code)"></p-calendar>
 
         <input *ngSwitchCase="'number'" [id]="'dyn-' + field.code" type="number" pInputText [formControlName]="field.code" />
 
@@ -66,7 +67,7 @@
         <input *ngSwitchDefault [id]="'dyn-' + field.code" type="text" pInputText [formControlName]="field.code" />
       </ng-container>
 
-      <small class="field-error" *ngIf="isInvalid(field.code)">{{ field.label }} is required.</small>
+      <small class="field-error" *ngIf="isInvalid(field.code)">{{ errorOf(field) }}</small>
       <small class="field-hint" *ngIf="field.help">{{ field.help }}</small>
     </div>
   </ng-container>

@@ -22,7 +22,7 @@
       [options]="groups"
       [disabled]="!groups.length"
       [(ngModel)]="selectedGroupCode"
-      [placeholder]="groupsLoading ? 'Loading groups…' : groups.length ? 'Choose a group' : 'No groups available'"
+      [placeholder]="groupsLoading ? 'Loading groups…' : groupsError ? 'Groups not loaded' : groups.length ? 'Choose a group' : 'No groups available'"
       (onChange)="onGroupChange()"
       (onShow)="onDropdownShow($event)">
       <ng-template let-group pTemplate="selectedItem">
@@ -40,14 +40,14 @@
   <div class="group-bar__fields" *ngIf="currentGroup">
     <span class="group-bar__fields-label">Fields</span>
     <span class="chip" *ngFor="let field of currentGroup.fields" [class.chip--inherited]="field.inherited_from">{{ field.label }}</span>
-    <span class="group-bar__none" *ngIf="!currentGroup.fields.length">None yet</span>
+    <span class="group-bar__none" *ngIf="!currentGroup.fields.length">No fields yet</span>
   </div>
 
   <span class="group-bar__actions">
     <button
       pButton
       type="button"
-      label="Fields"
+      label="Manage fields"
       icon="pi pi-list"
       class="p-button-outlined p-button-sm"
       [disabled]="!currentGroup"
@@ -69,7 +69,7 @@
     <i class="pi pi-folder group-option__icon" *ngIf="levelOf(group) === 0"></i>
     <i class="pi pi-angle-right group-option__icon" *ngIf="levelOf(group) > 0"></i>
     {{ group.label }}
-    <span class="group-option__count">{{ group.term_count }}</span>
+    <span class="group-option__count">{{ group.term_count }} {{ group.term_count === 1 ? 'term' : 'terms' }}</span>
   </span>
 </ng-template>
 
@@ -81,7 +81,9 @@
 -->
 <section class="choose-group" *ngIf="!currentGroup" aria-live="polite">
   <i class="pi pi-folder-open choose-group__icon" aria-hidden="true"></i>
-  <h2 class="choose-group__title">{{ groupsLoading ? 'Loading the groups…' : 'Choose a group first' }}</h2>
+  <h2 class="choose-group__title">
+    {{ groupsLoading ? 'Loading the groups…' : groupsError ? 'The groups could not be loaded' : 'Choose a group first' }}
+  </h2>
   <p class="choose-group__text" *ngIf="!groupsLoading && !groupsError && groups.length">
     Terms live in groups. Pick one to see its terms and add new ones.
   </p>
@@ -123,10 +125,10 @@
     <input
       type="text"
       pInputText
-      placeholder="Search term or definition"
-      aria-label="Search term or definition"
+      placeholder="Search terms…"
+      aria-label="Search terms, definitions, other names, sources and the group's own fields"
       [(ngModel)]="search"
-      (ngModelChange)="applyFilters()" />
+      (ngModelChange)="onFiltersChanged()" />
   </span>
 
   <p-dropdown
@@ -135,7 +137,7 @@
     appendTo="body"
     [options]="statusOptions"
     [(ngModel)]="statusFilter"
-    (onChange)="applyFilters()"
+    (onChange)="onFiltersChanged()"
     (onShow)="onDropdownShow($event)">
   </p-dropdown>
 
@@ -148,14 +150,17 @@
     [options]="portfolioFilterOptions"
     [showClear]="true"
     [(ngModel)]="portfolioFilter"
-    (onChange)="applyFilters()"
+    (onChange)="onFiltersChanged()"
     (onShow)="onDropdownShow($event)">
   </p-dropdown>
 
   <button pButton type="button" label="Clear" icon="pi pi-filter-slash" class="p-button-text p-button-sm" (click)="clearFilters()"></button>
 
-  <span class="glossary-filters__count admin-table-toolbar__count"
-    >{{ filteredTerms.length }} of {{ concepts.length }} terms · {{ terms.length }} records</span
+  <span class="glossary-filters__count admin-table-toolbar__count" *ngIf="!loading && !termsError"
+    >{{ filteredTerms.length }} of {{ concepts.length }} {{ concepts.length === 1 ? 'term' : 'terms'
+    }}<ng-container *ngIf="terms.length > concepts.length">
+      · <span pTooltip="Some terms have one definition per portfolio.">{{ terms.length }} definitions</span></ng-container
+    ></span
   >
 
   <span class="glossary-filters__actions">
@@ -178,13 +183,13 @@
   </span>
 </div>
 
-<div class="unlinked-banner" *ngIf="showPortfolios && unassignedActiveCount">
+<div class="unlinked-banner" *ngIf="isDefaultGroup && unassignedActiveCount">
   <i class="pi pi-exclamation-triangle"></i>
   <span class="unlinked-banner__text">
     <strong>{{ unassignedActiveCount }}</strong> published {{ unassignedActiveCount === 1 ? 'term has' : 'terms have' }} no portfolio linked, so
     {{ unassignedActiveCount === 1 ? 'it does' : 'they do' }} not show under any portfolio filter of the public glossary.
     <ng-container *ngIf="unassignedCount > unassignedActiveCount">
-      ({{ unassignedCount - unassignedActiveCount }} more are inactive — the rows the 2023 glossary replacement left behind.)
+      ({{ unassignedCount - unassignedActiveCount }} more {{ unassignedCount - unassignedActiveCount === 1 ? 'is' : 'are' }} inactive.)
     </ng-container>
   </span>
   <button pButton type="button" label="Show them" icon="pi pi-filter" class="p-button-sm p-button-text" (click)="showUnassigned()"></button>
@@ -197,6 +202,7 @@
     sortField="current.term"
     [sortOrder]="1"
     [rows]="15"
+    [(first)]="tableFirst"
     [paginator]="filteredTerms.length > 15"
     [rowsPerPageOptions]="[15, 30, 50, 100]"
     styleClass="p-datatable-sm admin-table glossary-table"
@@ -205,18 +211,18 @@
     <ng-template pTemplate="header">
       <tr>
         <th scope="col" style="width: 40px"></th>
-        <th scope="col" pSortableColumn="current.term" style="width: 200px">Term <p-sortIcon field="current.term"></p-sortIcon></th>
+        <th scope="col" pSortableColumn="current.term" style="width: 180px">Term <p-sortIcon field="current.term"></p-sortIcon></th>
         <th scope="col" pSortableColumn="current.definition">Definition <p-sortIcon field="current.definition"></p-sortIcon></th>
-        <th scope="col" pSortableColumn="current.source" style="width: 160px">Source <p-sortIcon field="current.source"></p-sortIcon></th>
+        <th scope="col" pSortableColumn="current.source" style="width: 140px">Source <p-sortIcon field="current.source"></p-sortIcon></th>
         <!-- Ordered by the newest portfolio of the concept, not by the chip text -->
-        <th *ngIf="showPortfolios" scope="col" pSortableColumn="portfolioYear" style="width: 150px">
+        <th *ngIf="showPortfolios" scope="col" pSortableColumn="portfolioYear" style="width: 136px">
           Portfolios <p-sortIcon field="portfolioYear"></p-sortIcon>
         </th>
-        <th scope="col" pSortableColumn="current.is_active" style="width: 132px">
+        <th scope="col" pSortableColumn="current.is_active" style="width: 120px">
           Status <i class="pi pi-info-circle th-help" [pTooltip]="statusHelp" tooltipPosition="top" aria-label="What Active and Inactive mean"></i>
           <p-sortIcon field="current.is_active"></p-sortIcon>
         </th>
-        <th scope="col" pSortableColumn="current.last_modified_at" style="width: 150px">
+        <th scope="col" pSortableColumn="current.last_modified_at" style="width: 130px">
           Last change <p-sortIcon field="current.last_modified_at"></p-sortIcon>
         </th>
         <th scope="col" style="width: 116px">Actions</th>
@@ -249,6 +255,7 @@
         </td>
         <td data-label="Definition" class="cell-definition">
           <span class="cell-definition__text" [title]="concept.current.definition">{{ concept.current.definition }}</span>
+          <span class="term-extra" *ngIf="extraLine(concept.current) as line" [title]="line">{{ line }}</span>
         </td>
         <td data-label="Source" class="cell-source">
           <span class="cell-source__text" *ngIf="concept.current.source; else noSource" [pTooltip]="concept.current.source">{{
@@ -266,7 +273,11 @@
           <ng-template #noPortfolios>
             <span
               class="portfolio-unlinked"
-              pTooltip="This term has no row in glossary_portfolios, so it does not show under any portfolio filter of the public glossary.">
+              [pTooltip]="
+                isDefaultGroup
+                  ? 'This term has no portfolio linked, so it does not show under any portfolio filter of the public glossary.'
+                  : 'No portfolio linked yet. Edit the term to pick one.'
+              ">
               <i class="pi pi-exclamation-triangle"></i> No portfolio
             </span>
           </ng-template>
@@ -365,6 +376,22 @@
       <tr>
         <td [attr.colspan]="showPortfolios ? 8 : 7" class="empty-cell">
           {{ emptyText }}
+          <button
+            *ngIf="!loading && termsError"
+            pButton
+            type="button"
+            label="Try again"
+            icon="pi pi-refresh"
+            class="p-button-text p-button-sm"
+            (click)="loadTerms()"></button>
+          <button
+            *ngIf="!loading && !termsError && terms.length"
+            pButton
+            type="button"
+            label="Clear filters"
+            icon="pi pi-filter-slash"
+            class="p-button-text p-button-sm"
+            (click)="clearFilters()"></button>
         </td>
       </tr>
     </ng-template>
@@ -419,6 +446,7 @@
     <div class="field">
       <label for="glossary-source-url">Source link</label>
       <input id="glossary-source-url" type="url" pInputText formControlName="source_url" maxlength="500" placeholder="https://..." />
+      <small class="field-error" *ngIf="isInvalid('source_url')">Start the link with http:// or https://.</small>
       <small class="field-hint">{{ hints.sourceUrl }}</small>
     </div>
 
@@ -437,8 +465,9 @@
         [keepInvalid]="true"
         appendTo="body"
         styleClass="full-width"
-        panelStyleClass="admin-dropdown-panel"></p-calendar>
-      <small class="field-error" *ngIf="isInvalid('reference_date')">Use the format YYYY-MM-DD.</small>
+        panelStyleClass="admin-dropdown-panel"
+        (onBlur)="syncTypedDate($event, form.get('reference_date'))"></p-calendar>
+      <small class="field-error" *ngIf="isInvalid('reference_date')">Use the format YYYY-MM-DD, for example 2026-03-15.</small>
       <small class="field-hint">{{ hints.referenceDate }}</small>
     </div>
 
@@ -463,7 +492,7 @@
       <small class="field-hint">{{ hints.portfolios }}</small>
     </div>
 
-    <app-glossary-dynamic-fields [group]="extraGroup" [fields]="dynamicFields"></app-glossary-dynamic-fields>
+    <app-glossary-dynamic-fields [group]="extraGroup" [fields]="dynamicFields" [groupLabels]="groupLabels"></app-glossary-dynamic-fields>
     <small class="field-hint" *ngIf="extraLocked && dynamicFields.length">
       The custom fields of this term could not be loaded, so they are read-only and are kept as they are. Reload the page to edit them.
     </small>
@@ -675,7 +704,8 @@
         styleClass="full-width">
       </p-dropdown>
       <small class="field-hint">
-        A subgroup inherits the fields of its parent. The new group starts with no portfolios and no other field of its own.
+        A subgroup inherits the fields of its parent (for example, Portfolios under prms-glossary). A top-level group starts with no fields: add them
+        with "Fields" once it is created.
       </small>
     </div>
   </form>
@@ -690,5 +720,6 @@
 
 <app-glossary-fields-dialog
   [group]="currentGroup"
+  [groupLabels]="groupLabels"
   [(visible)]="fieldsDialogVisible"
   (fieldsChanged)="onFieldsChanged($event)"></app-glossary-fields-dialog>
