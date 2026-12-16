@@ -56,8 +56,8 @@
         [attr.aria-invalid]="codeInvalid"
         aria-describedby="cl-new-code-hint" />
       <small id="cl-new-code-hint" class="field-hint">
-        Lowercase letters, digits and underscores, starting with a letter. Its public address:
-        <code class="cl-address">{{ address }}</code>
+        Filled in from the name. It is the last part of the list's public address and cannot be changed later.
+        <code class="cl-address nl-address">{{ addressBase }}<wbr />{{ code || codePlaceholder }}</code>
       </small>
       <small class="field-error" role="alert" *ngIf="codeError">{{ codeError }}</small>
     </div>
@@ -113,6 +113,8 @@
 
     <p class="field-error cl-error" role="alert" *ngIf="error"><i class="pi pi-times-circle" aria-hidden="true"></i> {{ error }}</p>
 
+    <p class="field-hint" id="cl-new-missing" *ngIf="missing.length">Fill in to continue: {{ missing.join(', ') }}.</p>
+
     <app-cl-discard-bar *ngIf="confirmingClose" (keep)="keepEditing()" (discard)="discard()"></app-cl-discard-bar>
 
     <div class="admin-form__actions">
@@ -123,6 +125,7 @@
         [label]="saving ? 'Creating…' : 'Create list'"
         class="btn-brand"
         [loading]="saving"
+        [attr.aria-describedby]="missing.length ? 'cl-new-missing' : null"
         [disabled]="saving || !valid"></button>
     </div>
   </form>

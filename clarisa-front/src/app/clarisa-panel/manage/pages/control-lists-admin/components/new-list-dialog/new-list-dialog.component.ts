@@ -110,6 +110,22 @@ export class NewListDialogComponent extends WriteDialogBase<ListRow> {
     return this.api.publicUrl(this.code || '<code>');
   }
 
+  readonly codePlaceholder = '<code>';
+
+  /** The address up to the code: the template lets it wrap there, so the code is never cut in two. */
+  get addressBase(): string {
+    return this.api.publicUrl('');
+  }
+
+  /** What «Create list» still waits for, by the name of its field. */
+  get missing(): string[] {
+    return [
+      ...(this.name.trim() === '' ? ['Name'] : []),
+      ...(this.code === '' && this.name.trim() !== '' ? ['Code'] : []),
+      ...(this.ownerMissing ? ['Owner role'] : [])
+    ];
+  }
+
   onNameChange(): void {
     if (!this.codeEdited) this.code = suggestCode(this.name, 'list');
   }

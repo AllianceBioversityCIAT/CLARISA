@@ -44,7 +44,7 @@ export class RecordStatusDialogComponent extends WriteDialogBase<ListRecord> {
     if (this.deactivating) {
       this.write(
         () => this.api.deactivateRecord(this.code, id, reason || undefined),
-        () => this.success('Record deactivated', `Record #${id} left the public list.`)
+        () => this.success('Record deactivated', `Record #${id} left the public list. It is under Inactive, where you can reactivate it.`)
       );
       return;
     }

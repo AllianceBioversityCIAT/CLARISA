@@ -12,8 +12,8 @@
   <form class="admin-form" (ngSubmit)="submit()" autocomplete="off">
     <p class="cl-lead" *ngIf="record">
       <ng-container *ngIf="deactivating"
-        >Record <strong>#{{ record.id }}</strong> leaves the public list but stays readable by its id, so systems that already reference it keep
-        working.</ng-container
+        >Record <strong>#{{ record.id }}</strong> leaves the public list. It is not deleted: systems that already use it can still read it, and you
+        can reactivate it from the Inactive filter.</ng-container
       >
       <ng-container *ngIf="!deactivating"
         >Record <strong>#{{ record.id }}</strong> goes back to the public list.</ng-container

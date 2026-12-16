@@ -11,14 +11,19 @@
   padding: 12px 0;
   border-top: 1px solid var(--cl-line);
   background: var(--cl-surface);
+  /* The focus ring of a field sits outside its box: the bar reaches as far to each side, or the ring of the
+     field scrolled under it showed as two thin lines beside the buttons. */
+  box-shadow:
+    -4px 0 0 var(--cl-surface),
+    4px 0 0 var(--cl-surface);
 
   /* The dialog pads its content: this covers that strip, so nothing shows under the bar while it sticks. */
   &::after {
     content: '';
     position: absolute;
     top: 100%;
-    right: 0;
-    left: 0;
+    right: -4px;
+    left: -4px;
     height: 32px;
     background: var(--cl-surface);
   }

@@ -132,3 +132,9 @@
     width: 100%;
   }
 }
+
+/* The address of a draft wraps before the code (the template marks the place), not in the middle of a word. */
+.cl-address.et-address {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}

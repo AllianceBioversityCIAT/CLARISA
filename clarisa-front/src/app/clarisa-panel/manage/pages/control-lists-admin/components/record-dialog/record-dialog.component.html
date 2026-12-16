@@ -92,6 +92,7 @@
           [name]="f.code"
           type="text"
           inputmode="numeric"
+          placeholder="A whole number, like 12"
           pInputText
           class="w-full"
           [(ngModel)]="values[f.code]"
@@ -102,6 +103,7 @@
           [name]="f.code"
           type="text"
           inputmode="decimal"
+          placeholder="A number, like 3.75"
           pInputText
           class="w-full"
           [(ngModel)]="values[f.code]"
@@ -111,6 +113,7 @@
           [id]="'cl-rec-' + f.code"
           [name]="f.code"
           type="url"
+          placeholder="https://…"
           pInputText
           class="w-full"
           [attr.maxlength]="maxLength(f.type)"
@@ -121,6 +124,7 @@
           [id]="'cl-rec-' + f.code"
           [name]="f.code"
           type="email"
+          placeholder="name@cgiar.org"
           pInputText
           class="w-full"
           [attr.maxlength]="maxLength(f.type)"
@@ -158,6 +162,7 @@
     <p class="field-error cl-error" role="alert" *ngIf="error"><i class="pi pi-times-circle" aria-hidden="true"></i> {{ error }}</p>
 
     <p class="field-hint" id="cl-record-missing" *ngIf="missing.length">Fill in to continue: {{ missing.join(', ') }}.</p>
+    <p class="field-hint" id="cl-record-unchanged" *ngIf="editing && !hasChanges && !missing.length">Change a value to save.</p>
 
     <app-cl-discard-bar *ngIf="confirmingClose" (keep)="keepEditing()" (discard)="discard()"></app-cl-discard-bar>
 
@@ -169,7 +174,7 @@
         [label]="saving ? 'Saving…' : editing ? 'Save changes' : 'Create record'"
         class="btn-brand"
         [loading]="saving"
-        [attr.aria-describedby]="missing.length ? 'cl-record-missing' : null"
+        [attr.aria-describedby]="missing.length ? 'cl-record-missing' : editing && !hasChanges ? 'cl-record-unchanged' : null"
         [disabled]="!canSubmit"></button>
     </div>
   </form>

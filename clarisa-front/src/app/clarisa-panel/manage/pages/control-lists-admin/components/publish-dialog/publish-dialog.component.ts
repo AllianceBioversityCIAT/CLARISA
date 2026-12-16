@@ -6,7 +6,8 @@ import { WriteDialogBase } from '../write-dialog.base';
 
 @Component({
   selector: 'app-cl-publish-dialog',
-  templateUrl: './publish-dialog.component.html'
+  templateUrl: './publish-dialog.component.html',
+  styleUrls: ['./publish-dialog.component.scss']
 })
 export class PublishDialogComponent extends WriteDialogBase<ListRow> {
   @Input() list: ListDetail | null = null;
@@ -20,6 +21,11 @@ export class PublishDialogComponent extends WriteDialogBase<ListRow> {
 
   get address(): string {
     return this.list ? this.api.publicUrl(this.list.code) : '';
+  }
+
+  /** The address up to the code: the template lets it wrap there, so the code is never cut in two. */
+  get addressBase(): string {
+    return this.api.publicUrl('');
   }
 
   submit(): void {
