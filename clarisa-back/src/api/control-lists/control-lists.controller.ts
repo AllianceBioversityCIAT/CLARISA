@@ -10,6 +10,7 @@ import {
   Post,
   Query,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../../shared/guards/jwt-auth.guard';
@@ -22,6 +23,7 @@ import { DataService } from './data.service';
 import { EngineService } from './engine/engine.service';
 import { FIELD_TYPES } from './engine/field-types';
 import { Actor, ListsService } from './lists.service';
+import { NoStoreInterceptor } from './no-store.interceptor';
 
 /** The operation id comes from the client: short text or nothing. */
 function reqId(value: unknown): string | undefined {
@@ -42,10 +44,14 @@ function reqId(value: unknown): string | undefined {
  *
  * Guards on the class, never per method: a unit test fails if a handler of
  * this controller can be reached without all three.
+ *
+ * No answer of this controller is cached (`NoStoreInterceptor`): the screen
+ * re-reads after every write and must get what the server holds now.
  */
 @ApiExcludeController()
 @Controller('admin')
 @UseGuards(ControlListsEnabledGuard, JwtAuthGuard, PermissionGuard)
+@UseInterceptors(NoStoreInterceptor)
 export class ControlListsAdminController {
   constructor(
     private readonly lists: ListsService,
