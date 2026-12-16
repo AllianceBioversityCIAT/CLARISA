@@ -22,6 +22,15 @@ const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 
 type WizardStep = 'source' | 'mapping' | 'review' | 'done';
 
+/** The toast after an import counts what the confirm button promised, reactivations included. */
+export function importedSummary(summary: GlossaryBulkResult['summary']): string {
+  const parts = [`${summary.to_create} created`, `${summary.to_update} updated`];
+  if (summary.to_reactivate) {
+    parts.push(`${summary.to_reactivate} activated again`);
+  }
+  return `${parts.join(', ')} in prms-glossary`;
+}
+
 @Component({
   selector: 'app-glossary-bulk-panel',
   templateUrl: './glossary-bulk-panel.component.html',
@@ -30,6 +39,8 @@ type WizardStep = 'source' | 'mapping' | 'review' | 'done';
 export class GlossaryBulkPanelComponent implements OnInit {
   /** Emitted once the import succeeds, so the terms table can reload. */
   @Output() imported = new EventEmitter<void>();
+  /** "See the terms" on the result step. */
+  @Output() seeTerms = new EventEmitter<void>();
 
   readonly acceptedExtensions = GlossaryFileParserService.ACCEPTED_EXTENSIONS.join(',');
 
@@ -185,7 +196,7 @@ export class GlossaryBulkPanelComponent implements OnInit {
       this._messageService.add({
         severity: 'success',
         summary: 'Content read',
-        detail: `${table.rows.length} row(s) detected in ${table.sourceName}`
+        detail: `${table.rows.length} ${table.rows.length === 1 ? 'row' : 'rows'} read from ${table.sourceName}`
       });
     } catch (error: any) {
       this.toastError(error);
@@ -348,7 +359,7 @@ export class GlossaryBulkPanelComponent implements OnInit {
         this._messageService.add({
           severity: 'success',
           summary: 'Glossary updated',
-          detail: `${response.summary.to_create} created, ${response.summary.to_update} updated`
+          detail: importedSummary(response.summary)
         });
         this.imported.emit();
       },

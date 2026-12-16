@@ -50,6 +50,8 @@ export class GlossaryFieldsDialogComponent implements OnDestroy {
   private _group: GlossaryGroup | null = null;
 
   @Input() visible = false;
+  /** Name of each group by code, so "Inherited from" shows the group's name, not its code. */
+  @Input() groupLabels: Record<string, string> = {};
   @Output() visibleChange = new EventEmitter<boolean>();
   /** Emits the fresh list of effective fields after every successful change, so the parent redraws its forms. */
   @Output() fieldsChanged = new EventEmitter<GlossaryEffectiveField[]>();
@@ -292,7 +294,7 @@ export class GlossaryFieldsDialogComponent implements OnDestroy {
       this.run(
         this._api.addField(this._group.code, { field_code: value.field_code, required: !!value.required }),
         'Field added',
-        'The field is now part of the group'
+        `The field was added to ${this._group.label}. It shows in the term form.`
       );
       return;
     }
@@ -359,14 +361,21 @@ export class GlossaryFieldsDialogComponent implements OnDestroy {
       header: 'Remove field',
       message: `Remove "${field.label}" from ${group.label}? The values already saved in its terms are kept, but the field stops showing in the term form.`,
       acceptLabel: 'Remove',
-      acceptButtonStyleClass: 'p-button-danger',
-      accept: () => this.run(this._api.removeField(group.code, field.code), 'Field removed', `"${field.label}" is no longer part of the group`)
+      acceptButtonStyleClass: 'btn-caution-solid',
+      rejectLabel: 'Cancel',
+      rejectButtonStyleClass: 'p-button-text',
+      accept: () =>
+        this.run(this._api.removeField(group.code, field.code), 'Field removed', `"${field.label}" is no longer a field of ${group.label}.`)
     });
   }
 
   // ---------------------------------------------------------------- helpers
 
   private run(request$: Observable<GlossaryEffectiveField[]>, summary: string, detail: string): void {
+    // A second Enter on the same button must not send it twice.
+    if (this.saving) {
+      return;
+    }
     this.saving = true;
     request$.subscribe({
       next: fields => {

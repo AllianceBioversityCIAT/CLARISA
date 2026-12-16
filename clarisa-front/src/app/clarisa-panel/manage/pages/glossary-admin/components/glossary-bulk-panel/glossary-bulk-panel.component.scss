@@ -6,6 +6,33 @@
   color: var(--cl-ink);
 }
 
+/* The tab above already says «Bulk upload»: the header keeps the explanation and the
+   template download on one row, without a second title. */
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.panel-header__desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--cl-ink-2);
+}
+
+.panel-header__actions {
+  flex: none;
+}
+
+@media (max-width: 720px) {
+  .panel-header {
+    flex-direction: column;
+  }
+}
+
 .wizard-steps {
   display: flex;
   flex-wrap: wrap;

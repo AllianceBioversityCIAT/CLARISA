@@ -1,6 +1,6 @@
 import { of, throwError } from 'rxjs';
 import { MessageService } from 'primeng/api';
-import { GlossaryBulkPanelComponent } from './glossary-bulk-panel.component';
+import { GlossaryBulkPanelComponent, importedSummary } from './glossary-bulk-panel.component';
 import { GlossaryFileParserService } from '../../services/glossary-file-parser.service';
 import { ManageApiService } from '../../../../services/manage-api.service';
 import { MAX_GENERATED_COLUMN_OPTIONS } from '../../utils/column-options';
@@ -181,5 +181,13 @@ describe('GlossaryBulkPanelComponent — error toasts', () => {
     component.ngOnInit();
 
     expect(add).toHaveBeenCalledWith(expect.objectContaining({ severity: 'error', life: 8000 }));
+  });
+});
+
+describe('GlossaryBulkPanelComponent — what the import reports', () => {
+  it('counts the reactivated terms too, so the toast adds up to what the confirm button promised', () => {
+    const summary = { total: 5, to_create: 2, to_update: 1, to_reactivate: 2, skipped: 0, invalid: 0 };
+    expect(importedSummary(summary)).toBe('2 created, 1 updated, 2 activated again in prms-glossary');
+    expect(importedSummary({ ...summary, to_reactivate: 0 })).toBe('2 created, 1 updated in prms-glossary');
   });
 });

@@ -27,3 +27,23 @@
     padding: 20px 16px 28px;
   }
 }
+
+/* Deactivate / Remove in the confirmation are destructive: red, not the panel's green.
+   The panel primary (`.admin-shell .p-button:not(.p-button-text):not(.p-button-outlined)
+   :not(.p-button-link)`, 0-5-0 and 0-7-0 on hover) outweighs `.btn-caution-solid`, so this
+   rule names the confirm dialog and repeats the :not() chain to stay above it. */
+:host
+  ::ng-deep
+  .p-confirm-dialog
+  .p-confirm-dialog-accept.btn-caution-solid.p-button:not(.p-button-text):not(.p-button-outlined):not(.p-button-link) {
+  background: var(--cl-error);
+  border-color: var(--cl-error);
+  color: var(--cl-surface);
+
+  &:enabled:hover,
+  &:enabled:focus {
+    background: #8f2013;
+    border-color: #8f2013;
+    color: var(--cl-surface);
+  }
+}

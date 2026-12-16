@@ -22,10 +22,11 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  margin-left: auto;
 }
 
 .glossary-filters__search {
-  flex: 1 1 260px;
+  flex: 1 1 200px;
   max-width: 360px;
 
   input {
@@ -34,7 +35,6 @@
 }
 
 .glossary-filters__count {
-  margin-left: auto;
   font-size: 12px;
   color: var(--cl-ink-3);
 }
@@ -322,7 +322,7 @@
    tarjeta se desplaza de lado, que es lo que hace cualquier tabla ancha.
    Medido: 948 declarados + 232 para la definición. */
 :host ::ng-deep .admin-table .p-datatable-table {
-  min-width: 1180px;
+  min-width: 1020px;
 }
 
 /* En teléfono manda el modo ficha de `_admin-table.scss`: no hay tabla que
@@ -547,4 +547,49 @@
     background: #e0f2fe;
     color: #075985;
   }
+}
+
+/* The portfolio filter keeps its width when a long option is chosen (or «No portfolio
+   linked» from the banner): growing it pushed Reload and «Add term» onto a second row. */
+:host ::ng-deep .glossary-filters .filter-dropdown--wide {
+  width: 190px;
+
+  /* Block, not the panel's flex: «…» only works on a block, and a flex label lets the
+     text run on under the clear ✕. The line height keeps it centred in the 34px box. */
+  .p-dropdown-label {
+    display: block;
+    line-height: 32px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Room for the clear ✕, so a long choice ends in «…» before it. */
+  &.p-dropdown-clearable .p-dropdown-label {
+    padding-right: 2.25rem;
+  }
+}
+
+/* Values of the group's own fields under the term, same voice as «Also:». */
+.term-extra {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--cl-ink-3);
+}
+
+/* The dialog footer already draws its line (`.p-dialog-footer`): the inner wrapper
+   drew a second, shorter one above the buttons. */
+.dialog-footer {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* While a group loads the table keeps its height, so the spinner does not sit on a
+   collapsed header strip. */
+:host ::ng-deep .glossary-table .p-datatable-wrapper {
+  min-height: 220px;
 }

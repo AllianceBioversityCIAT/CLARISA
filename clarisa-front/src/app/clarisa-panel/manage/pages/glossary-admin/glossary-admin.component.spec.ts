@@ -37,4 +37,20 @@ describe('GlossaryAdminComponent — the chosen group lives in the URL', () => {
     page.setSection('terms');
     expect(page.termsGroupCode).toBe('methods');
   });
+
+  it('after a bulk import the result step stays on screen; "See the terms" opens prms-glossary, where the import wrote', () => {
+    const { page, navigate } = build();
+    page.onGroupChosen('methods');
+    page.setSection('bulk');
+    const token = page.termsReloadToken;
+
+    page.onImported();
+    expect(page.activeSection).toBe('bulk');
+    expect(page.termsReloadToken).toBe(token + 1);
+
+    page.openImportedTerms();
+    expect(page.activeSection).toBe('terms');
+    expect(page.termsGroupCode).toBe('glossary');
+    expect(navigate).toHaveBeenLastCalledWith([], expect.objectContaining({ queryParams: { group: 'glossary' } }));
+  });
 });

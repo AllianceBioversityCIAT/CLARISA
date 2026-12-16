@@ -19,7 +19,8 @@
       <span class="admin-page__eyebrow">Manage</span>
       <h1 class="admin-page__title">Glossary</h1>
       <p class="admin-page__hint">
-        Terms are organised in groups. <strong>prms-glossary</strong> is the one published by <code>GET api/glossary</code>; deactivating one of its terms hides it from the public glossary without deleting anything.
+        Terms are organised in groups. <strong>prms-glossary</strong> is the group shown in the public glossary; deactivating one of its terms hides
+        it there without deleting anything. Choose a group to see and edit its terms.
       </p>
     </div>
 
@@ -53,7 +54,7 @@
       [reloadToken]="termsReloadToken"
       [groupCode]="termsGroupCode"
       (groupCodeChange)="onGroupChosen($event)"></app-glossary-terms-panel>
-    <app-glossary-bulk-panel *ngIf="activeSection === 'bulk'" (imported)="onImported()"></app-glossary-bulk-panel>
+    <app-glossary-bulk-panel *ngIf="activeSection === 'bulk'" (imported)="onImported()" (seeTerms)="openImportedTerms()"></app-glossary-bulk-panel>
   </main>
 </div>
 

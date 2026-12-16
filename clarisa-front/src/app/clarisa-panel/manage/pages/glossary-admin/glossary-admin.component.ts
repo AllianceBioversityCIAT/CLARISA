@@ -1,5 +1,6 @@
 import { Component } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { DEFAULT_GROUP_CODE } from './components/glossary-terms-panel/glossary-terms-panel.component';
 
 export type GlossarySection = 'terms' | 'bulk';
 
@@ -44,8 +45,14 @@ export class GlossaryAdminComponent {
     });
   }
 
+  /** The import is done: the bulk panel stays on its result step, and Terms reloads when it is opened. */
   onImported(): void {
     this.termsReloadToken++;
+  }
+
+  /** "See the terms" on the result step: bulk upload writes into prms-glossary, so that is the group to open. */
+  openImportedTerms(): void {
+    this.onGroupChosen(DEFAULT_GROUP_CODE);
     this.activeSection = 'terms';
   }
 }

@@ -1,5 +1,5 @@
 import { Component, EventEmitter, Input, OnChanges, OnInit, Output, SimpleChanges } from '@angular/core';
-import { FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { AbstractControl, FormBuilder, FormGroup, ValidationErrors, Validators } from '@angular/forms';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { GlossaryAdminTerm, GlossaryPortfolioRef, ManageApiService } from '../../../../services/manage-api.service';
 import { Observable, defer, forkJoin, of, throwError } from 'rxjs';
@@ -7,7 +7,7 @@ import { catchError, map, switchMap } from 'rxjs/operators';
 import { matchDropdownPanelToTrigger } from '../../../../utils/dropdown-panel-width';
 import { apiErrorMessage } from '../../utils/api-error-message';
 import { GlossaryEffectiveField, GlossaryGroup, GlossaryGroupTerm, GlossaryGroupsApiService } from '../../services/glossary-groups-api.service';
-import { buildExtraGroup, dynamicFieldsOf, extraPayload, hasPortfoliosField } from '../../utils/dynamic-fields';
+import { buildExtraGroup, dynamicFieldsOf, extraPayload, hasPortfoliosField, syncTypedDate } from '../../utils/dynamic-fields';
 
 /** Code of the default group: the one the public glossary (`GET api/glossary`) is built from. */
 export const DEFAULT_GROUP_CODE = 'glossary';
@@ -20,25 +20,47 @@ export const DEFAULT_GROUP_CODE = 'glossary';
 export function termFieldHints(published: boolean) {
   return {
     term: published ? 'The word or phrase being defined. It is the title of its entry in the public glossary.' : 'The word or phrase being defined.',
-    definition: published
-      ? 'What the term means. Readers see it under the term in the public glossary, and the systems that read GET api/glossary receive it.'
-      : 'What the term means, in plain words.',
+    definition: published ? 'What the term means. Shown under the term in the public glossary.' : 'What the term means, in plain words.',
     source: published
-      ? 'Where the definition comes from (a document or an organisation), so readers can check it. Shown under the definition in the public glossary.'
-      : 'Where the definition comes from (a document or an organisation), so anyone can check it.',
+      ? 'Document or organisation the definition comes from. Shown under the definition in the public glossary.'
+      : 'Document or organisation the definition comes from.',
     sourceUrl: published
-      ? 'Optional. The web address of that source: in the public glossary the source name becomes a link to it. Only http(s) links are used.'
-      : 'Optional. The web address of that source, so it can be opened.',
+      ? 'Optional. Link to that source (https://…); in the public glossary the source name becomes a link to it.'
+      : 'Optional. Link to that source (https://…).',
     referenceDate: published
-      ? 'When the source was published or issued, so readers know how current the definition is. Not the date of this record. The public glossary shows it as month and year next to the source.'
-      : 'When the source was published or issued, so anyone can tell how current the definition is. Not the date of this record.',
+      ? 'Date the source was published, not today’s date. Shown in the public glossary as month and year next to the source.'
+      : 'Date the source was published, not today’s date.',
     alternativeLabels: published
-      ? 'Optional. Other names for the same term (acronyms, older wording), separated by ;. A search in the public glossary by any of them finds this term, and they are listed as "Also known as".'
-      : 'Optional. Other names for the same term (acronyms, older wording), separated by ;.',
+      ? 'Optional. Other names or acronyms, separated by ;. Searching any of them in the public glossary finds this term.'
+      : 'Optional. Other names or acronyms, separated by ;.',
     portfolios: published
-      ? 'The portfolios this definition applies to. Required in practice: the public glossary opens filtered by the current portfolio, so a term with no portfolio only shows under "All portfolios".'
-      : 'The portfolios this term applies to. Used to filter the terms of this group by portfolio.'
+      ? 'Portfolios this definition applies to. Without one, the term only shows under "All portfolios" in the public glossary.'
+      : 'Portfolios this term applies to. Used to filter the terms of this group.'
   };
+}
+
+/** Help of the Status column. Only prms-glossary is published, so only its text talks about the public glossary. */
+export function statusHelpFor(published: boolean): string {
+  return published
+    ? 'Active: shown in the public glossary. Inactive: hidden there, not deleted; it can be activated again.'
+    : 'Active: a current term of this group. Inactive: kept for the record, not deleted; it can be activated again.';
+}
+
+/** Lower case without accents, so "definicion" finds "definición". */
+export function foldText(text: string): string {
+  return (text ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
+/** Everything the search looks into: what the row shows (term, definition, other names, source) and the group's own fields. */
+export function searchableText(term: GlossaryAdminTerm): string {
+  const extra = Object.values(term.extra ?? {})
+    .flatMap(value => (Array.isArray(value) ? value : [value]))
+    .filter(value => value !== null && value !== undefined)
+    .map(String);
+  return foldText([term.term, term.definition, ...(term.alternative_labels ?? []), term.source ?? '', ...extra].join(' '));
 }
 
 interface PortfolioOption {
@@ -85,6 +107,10 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
   /** One entry per concept; the table renders these, not the raw records. */
   concepts: GlossaryConcept[] = [];
   filteredTerms: GlossaryConcept[] = [];
+  /** First row the table shows (its page). Back to 0 whenever the filters or the group change. */
+  tableFirst = 0;
+  /** The terms of the group could not be loaded: the table says so and offers to try again. */
+  termsError = false;
   /** Active portfolios, the only ones offered to assign. Never carries a sentinel. */
   portfolioOptions: PortfolioOption[] = [];
   /** What the edit dialog offers: the active portfolios plus any closed one the term already carries. */
@@ -92,14 +118,14 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
   /** Every portfolio, closed ones included, so a link that already exists can still be shown. */
   private allPortfolioOptions: PortfolioOption[] = [];
 
-  readonly statusHelp =
-    'Active: published in the public glossary and returned by GET api/glossary. Inactive: hidden from both. ' +
-    'Nothing is deleted, and an inactive term can be activated again.';
+  /** Help of the Status column; follows the group (only prms-glossary is published). */
+  statusHelp = statusHelpFor(false);
 
   /** Help line under each field of the term dialog; follows the group (see `termFieldHints`). */
   hints = termFieldHints(false);
-  readonly dashboardHelp =
-    'Also lists the term in GET api/glossary/dashboard. It does not change the public glossary page, which shows every active term.';
+  readonly dashboardHelp = 'Also lists the term in the glossary dashboard. The public glossary page does not change.';
+  /** Name of each group by code, so an inherited field says "from prms-glossary" and not its code. */
+  groupLabels: Record<string, string> = {};
   /** The same list plus the "no portfolio" entry, used only by the filter. */
   portfolioFilterOptions: PortfolioOption[] = [];
 
@@ -213,7 +239,9 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
       term: ['', [Validators.required, Validators.maxLength(500)]],
       definition: ['', [Validators.required]],
       source: ['', [Validators.maxLength(500)]],
-      source_url: ['', [Validators.maxLength(500)]],
+      // Only http(s) links are used by the public glossary: a new or changed link that is not one is refused, with a
+      // message. The link a term already has is accepted as it is, so editing an old term never gets stuck on it.
+      source_url: ['', [Validators.maxLength(500), (control: AbstractControl) => this.sourceUrlError(control)]],
       // The API only accepts `YYYY-MM-DD`; the pattern rejects a mistyped day
       // here instead of letting the request come back a 400.
       reference_date: ['', [Validators.pattern(/^\d{4}-\d{2}-\d{2}$/)]],
@@ -271,6 +299,7 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
           return;
         }
         this.terms = Array.isArray(response) ? response : [];
+        this.termsError = false;
         this.countVersions();
         this.buildConcepts();
         this.countUnassigned();
@@ -282,6 +311,7 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
           return;
         }
         this.loading = false;
+        this.termsError = true;
         this.toastError(error);
       }
     });
@@ -339,6 +369,7 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
     this._groupsApi.getGroups().subscribe({
       next: response => {
         this.groups = Array.isArray(response) ? response : [];
+        this.groupLabels = Object.fromEntries(this.groups.map(group => [group.code, group.label]));
         this.groupsLoading = false;
         const wanted = selectCode ?? this.selectedGroupCode;
         // No fallback to the default group: a group that is not in the list (never chosen, or gone) means choosing again.
@@ -371,6 +402,7 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
     this.showPortfolios = this.currentGroup ? hasPortfoliosField(this.currentGroup.fields) : this.isDefaultGroup;
     this.dynamicFields = dynamicFieldsOf(this.currentGroup?.fields);
     this.hints = termFieldHints(this.isDefaultGroup);
+    this.statusHelp = statusHelpFor(this.isDefaultGroup);
     // Controls follow the fields in the same step, so the form never draws a field it has no control for.
     // An open dialog keeps the values being typed; opening one rebuilds them anyway.
     if (!this.dialogVisible) {
@@ -386,6 +418,7 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
     this.search = '';
     this.statusFilter = 'all';
     this.portfolioFilter = null;
+    this.tableFirst = 0;
     this.terms = [];
     this.concepts = [];
     this.filteredTerms = [];
@@ -430,6 +463,9 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
   }
 
   submitGroup(): void {
+    if (this.saving) {
+      return;
+    }
     if (this.groupForm.invalid) {
       this.groupForm.markAllAsTouched();
       return;
@@ -448,7 +484,7 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
         this._messageService.add({
           severity: 'success',
           summary: 'Group created',
-          detail: `"${created?.label ?? label}" is ready. Add its fields next.`
+          detail: `"${created?.label ?? label}" is ready. Use "Manage fields" to add its fields.`
         });
         this.closeGroupDialog();
         this.loadGroups(created?.code);
@@ -546,17 +582,24 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
     return [...byId.values()].sort((a, b) => (this.portfolioStartYear.get(b.id) ?? 0) - (this.portfolioStartYear.get(a.id) ?? 0));
   }
 
-  /** A concept stays when **any** of its versions matches the filters. */
+  /** A filter or the search changed: the result starts on its first page. */
+  onFiltersChanged(): void {
+    this.tableFirst = 0;
+    this.applyFilters();
+  }
+
+  /**
+   * The status filter reads the row the table shows (`concept.current`), so a row
+   * never says Active under "Inactive". Portfolio and search keep a concept when
+   * **any** of its versions matches.
+   */
   applyFilters(): void {
-    const needle = this.search.trim().toLowerCase();
+    const needle = foldText(this.search.trim());
+
+    const statusOk = (term: GlossaryAdminTerm): boolean =>
+      !(this.statusFilter === 'active' && !term.is_active) && !(this.statusFilter === 'inactive' && term.is_active);
 
     const matches = (term: GlossaryAdminTerm): boolean => {
-      if (this.statusFilter === 'active' && !term.is_active) {
-        return false;
-      }
-      if (this.statusFilter === 'inactive' && term.is_active) {
-        return false;
-      }
       if (this.portfolioFilter === this.NO_PORTFOLIO) {
         if (term.portfolios?.length) {
           return false;
@@ -567,10 +610,14 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
       if (!needle) {
         return true;
       }
-      return `${term.term} ${term.definition}`.toLowerCase().includes(needle);
+      return searchableText(term).includes(needle);
     };
 
-    this.filteredTerms = this.concepts.filter(concept => concept.versions.some(matches));
+    this.filteredTerms = this.concepts.filter(concept => statusOk(concept.current) && concept.versions.some(matches));
+    // A reload after an edit keeps the page, unless that page no longer exists.
+    if (this.tableFirst >= this.filteredTerms.length) {
+      this.tableFirst = 0;
+    }
   }
 
   /**
@@ -590,14 +637,14 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
     this.search = '';
     this.statusFilter = 'all';
     this.portfolioFilter = this.NO_PORTFOLIO;
-    this.applyFilters();
+    this.onFiltersChanged();
   }
 
   clearFilters(): void {
     this.search = '';
     this.statusFilter = 'all';
     this.portfolioFilter = null;
-    this.applyFilters();
+    this.onFiltersChanged();
   }
 
   onDropdownShow(event: any): void {
@@ -660,6 +707,9 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
   }
 
   submit(): void {
+    if (this.saving) {
+      return;
+    }
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
@@ -722,10 +772,14 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
         this._messageService.add({
           severity: 'success',
           summary: editing ? 'Term updated' : 'Term created',
-          detail: `"${common.term}" was saved successfully`
+          detail: editing ? `Changes to "${common.term}" were saved.` : `"${common.term}" was added to ${this.currentGroup?.label ?? 'the group'}.`
         });
         this.closeDialog();
         this.loadTerms();
+        if (!editing) {
+          // The group dropdown shows how many terms each group has.
+          this.loadGroups();
+        }
       },
       error: error => {
         this.saving = false;
@@ -751,11 +805,17 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
     const code = this.selectedGroupCode;
     this._confirmationService.confirm({
       header: nextState ? 'Activate term' : 'Deactivate term',
-      message: nextState
-        ? `Activate "${term.term}"? It will show up again in the public glossary.`
-        : `Deactivate "${term.term}"? It will stop showing in the public glossary, but nothing is deleted.`,
+      message: this.isDefaultGroup
+        ? nextState
+          ? `Activate "${term.term}"? It will show up again in the public glossary.`
+          : `Deactivate "${term.term}"? It will stop showing in the public glossary, but nothing is deleted.`
+        : nextState
+          ? `Activate "${term.term}"? It will count again as a current term of ${this.currentGroup?.label ?? 'this group'}.`
+          : `Deactivate "${term.term}"? It stays in ${this.currentGroup?.label ?? 'this group'} marked as inactive, and nothing is deleted.`,
       acceptLabel: nextState ? 'Activate' : 'Deactivate',
-      acceptButtonStyleClass: nextState ? 'p-button-success' : 'p-button-danger',
+      acceptButtonStyleClass: nextState ? 'btn-brand' : 'btn-caution-solid',
+      rejectLabel: 'Cancel',
+      rejectButtonStyleClass: 'p-button-text',
       accept: () => {
         const status$: Observable<unknown> = this.isDefaultGroup
           ? this._manageApiService.setGlossaryTermStatus(term.id, nextState)
@@ -765,7 +825,7 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
             this._messageService.add({
               severity: 'success',
               summary: nextState ? 'Term activated' : 'Term deactivated',
-              detail: `"${term.term}" was updated`
+              detail: nextState ? `"${term.term}" is active again.` : `"${term.term}" is now inactive. Nothing was deleted.`
             });
             this.loadTerms();
           },
@@ -862,6 +922,9 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
   }
 
   submitSplit(): void {
+    if (this.saving) {
+      return;
+    }
     if (this.splitForm.invalid || !this.splitSource) {
       this.splitForm.markAllAsTouched();
       return;
@@ -916,6 +979,8 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
       header: 'Separate this version',
       message: `"${term.term}" will stop being a version of this concept. Nothing is deleted.`,
       acceptLabel: 'Separate',
+      rejectLabel: 'Cancel',
+      rejectButtonStyleClass: 'p-button-text',
       accept: () =>
         this.runAndReload(this._manageApiService.ungroupGlossaryTerm(term.id), 'Version separated', `"${term.term}" now stands on its own`)
     });
@@ -928,6 +993,8 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
         `The portfolios of record ${term.id} move to record ${into.id}, which keeps its own definition. ` +
         `Record ${term.id} is deactivated — not deleted — so this can be undone.`,
       acceptLabel: 'Merge',
+      rejectLabel: 'Cancel',
+      rejectButtonStyleClass: 'p-button-text',
       accept: () =>
         this.runAndReload(
           this._manageApiService.mergeGlossaryTerm(term.id, into.id),
@@ -939,6 +1006,10 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
 
   /** Every version action ends the same way: toast, reload, close. */
   private runAndReload(request$: Observable<unknown>, summary: string, detail: string, onDone?: () => void): void {
+    // A second Enter on the same button must not send it twice.
+    if (this.saving) {
+      return;
+    }
     this.saving = true;
     request$.subscribe({
       next: () => {
@@ -1003,7 +1074,57 @@ export class GlossaryTermsPanelComponent implements OnInit, OnChanges {
     if (this.loading) {
       return 'Loading terms…';
     }
-    return this.terms.length ? 'No glossary terms match the current filters.' : 'This group has no terms yet.';
+    if (this.termsError) {
+      return 'The terms of this group could not be loaded.';
+    }
+    return this.terms.length
+      ? 'No terms match the search or filters. Clear them to see every term.'
+      : `This group has no terms yet. Use "${this.addTermLabel}" to add the first one.`;
+  }
+
+  private sourceUrlError(control: AbstractControl): ValidationErrors | null {
+    const value = `${control.value ?? ''}`.trim();
+    if (!value || /^https?:\/\/\S+$/i.test(value) || value === (this.editingTerm?.source_url ?? '').trim()) {
+      return null;
+    }
+    return { pattern: true };
+  }
+
+  /** A date pasted into the reference date without typing still goes through the format check. */
+  syncTypedDate(event: Event, control: AbstractControl | null): void {
+    syncTypedDate(event, control);
+  }
+
+  private extraLineCache = new WeakMap<GlossaryAdminTerm, string>();
+  private extraLineFields: GlossaryEffectiveField[] | null = null;
+
+  /**
+   * The values of the group's own fields under the term ("Crop type: Root · Maturity: 6"),
+   * so a field added in "Manage fields" shows in the table once it is filled. List values
+   * show their option label. Cached per row: the template reads it on every pass.
+   */
+  extraLine(term: GlossaryAdminTerm): string {
+    if (this.extraLineFields !== this.dynamicFields) {
+      this.extraLineFields = this.dynamicFields;
+      this.extraLineCache = new WeakMap();
+    }
+    const cached = this.extraLineCache.get(term);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const parts: string[] = [];
+    for (const field of this.dynamicFields) {
+      const raw = term.extra?.[field.code];
+      const values = (Array.isArray(raw) ? raw : [raw]).filter(value => value !== null && value !== undefined && `${value}`.trim() !== '');
+      if (!values.length) {
+        continue;
+      }
+      const shown = values.map(value => field.options?.find(option => option.value === value)?.label ?? `${value}`);
+      parts.push(`${field.label}: ${shown.join(', ')}`);
+    }
+    const line = parts.join(' · ');
+    this.extraLineCache.set(term, line);
+    return line;
   }
 
   /** The add button and its dialog name the group the term goes into; another group is chosen in the group dropdown. */
