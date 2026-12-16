@@ -11,12 +11,12 @@
   styleClass="admin-dialog">
   <form class="admin-form" (ngSubmit)="submit()">
     <p class="cl-lead" *ngIf="list">
-      Publishing <strong>{{ list.name }}</strong> creates its table and makes the list public at:
+      Publishing <strong>{{ list.name }}</strong> makes it public at this address:
     </p>
-    <code class="cl-address cl-address--block">{{ address }}</code>
+    <code class="cl-address cl-address--block pd-address">{{ addressBase }}<wbr />{{ list?.code }}</code>
     <p class="field-hint cl-gap">
-      From then on you can add records, and any system can read them. You can still add, rename and remove fields afterwards. A published list cannot
-      be unpublished, only deleted.
+      After that you add its records, and any system can read them. You can still add, rename and remove fields. A published list cannot be
+      unpublished, only deleted.
     </p>
 
     <p class="field-error cl-error" role="alert" *ngIf="error"><i class="pi pi-times-circle" aria-hidden="true"></i> {{ error }}</p>

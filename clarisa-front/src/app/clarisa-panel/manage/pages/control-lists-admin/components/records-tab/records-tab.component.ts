@@ -29,6 +29,8 @@ export class RecordsTabComponent implements OnChanges, OnDestroy {
   error: string | null = null;
   filter: RecordFilter = 'active';
   search = '';
+  /** First row of the page on screen (the table follows it). */
+  first = 0;
   readonly rowsPerPage = [10, 25, 50];
   readonly filters: { id: RecordFilter; label: string }[] = [
     { id: 'active', label: 'Active' },
@@ -132,7 +134,19 @@ export class RecordsTabComponent implements OnChanges, OnDestroy {
 
   setFilter(filter: RecordFilter): void {
     this.filter = filter;
+    this.first = 0;
     this.recompute();
+  }
+
+  /** A new search starts on the first page: its matches are there, not on the page that was open. */
+  onSearch(): void {
+    this.first = 0;
+    this.recompute();
+  }
+
+  clearSearch(): void {
+    this.search = '';
+    this.onSearch();
   }
 
   recompute(): void {
@@ -143,6 +157,8 @@ export class RecordsTabComponent implements OnChanges, OnDestroy {
       if (this.filter === 'inactive' && active) return false;
       return !needle || this.searchText(r).includes(needle);
     });
+    // The page that was open no longer exists (fewer rows): the table would be drawn empty.
+    if (this.first >= this.rows.length) this.first = 0;
   }
 
   /** What a cell shows, as plain text (also what the search looks at). */

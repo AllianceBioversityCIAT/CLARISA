@@ -32,7 +32,9 @@
         [attr.maxlength]="limits.code"
         [attr.aria-invalid]="codeInvalid"
         [(ngModel)]="code"
-        [disabled]="saving" />
+        [disabled]="saving"
+        aria-describedby="cl-fr-code-hint" />
+      <small id="cl-fr-code-hint" class="field-hint">The name of this field in the public address. Systems that read the list use it.</small>
       <small class="field-error" role="alert" *ngIf="codeInvalid">{{ codeError }}</small>
     </div>
 

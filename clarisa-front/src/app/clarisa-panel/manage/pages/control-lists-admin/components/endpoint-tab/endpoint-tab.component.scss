@@ -20,7 +20,9 @@
   background: var(--cl-surface-2);
   color: var(--cl-ink);
   font-size: 14px;
-  word-break: break-all;
+  /* Breaks after a slash or a hyphen, and inside a word only when that word alone does not fit. */
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 
 .cl-endpoint__url--small {
@@ -131,4 +133,10 @@
   .cl-endpoint__actions {
     width: 100%;
   }
+}
+
+/* The address of a draft wraps before the code (the template marks the place), not in the middle of a word. */
+.cl-address.et-address {
+  word-break: normal;
+  overflow-wrap: anywhere;
 }

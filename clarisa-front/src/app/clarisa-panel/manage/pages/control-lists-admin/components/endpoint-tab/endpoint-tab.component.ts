@@ -85,6 +85,11 @@ export class EndpointTabComponent implements OnChanges, OnDestroy {
     return this.api.publicUrl(this.detail.code);
   }
 
+  /** The address up to the code: the template lets it wrap there, so the code is never cut in two. */
+  get addressBase(): string {
+    return this.api.publicUrl('');
+  }
+
   /** Built when the list changes, not per change detection: the template loops over them. */
   variants: Variant[] = [];
   rows: EndpointRow[] = [];
@@ -109,7 +114,7 @@ export class EndpointTabComponent implements OnChanges, OnDestroy {
       variants.push({
         key: `f-${f.code}`,
         title: `Filter by ${f.label}`,
-        note: 'Only filterable fields can filter.',
+        note: `Only the records with that value in ${f.label}.`,
         url: `${base}?${f.code}=<value>`,
         suffix: `?${f.code}={x}`,
         needs: 'value',

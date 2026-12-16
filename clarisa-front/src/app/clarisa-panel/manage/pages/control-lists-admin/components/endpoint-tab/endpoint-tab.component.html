@@ -1,9 +1,8 @@
 <section class="cl-state" *ngIf="!published">
   <i class="pi pi-lock cl-state__icon" aria-hidden="true"></i>
   <h3 class="cl-state__title">This list is not published yet.</h3>
-  <p class="cl-state__text">
-    Its address will be <code class="cl-address">{{ address }}</code> and answers 404 until you publish.
-  </p>
+  <p class="cl-state__text">Until you publish it, nothing can be read at its address:</p>
+  <code class="cl-address et-address">{{ addressBase }}<wbr />{{ detail.code }}</code>
 </section>
 
 <ng-container *ngIf="published">
@@ -35,8 +34,8 @@
 
   <header class="panel-head cl-gap">
     <div class="panel-head__text">
-      <h2 class="panel-head__title">Variants</h2>
-      <p class="panel-head__desc">Only filterable fields can filter; any other field answers 400.</p>
+      <h2 class="panel-head__title">Other ways to read it</h2>
+      <p class="panel-head__desc">One record by its id, the inactive ones too, or only the records with a given value in a filterable field.</p>
     </div>
   </header>
   <section class="panel-card cl-block">
@@ -93,7 +92,9 @@
         </div>
       </li>
     </ul>
-    <p class="field-hint" *ngIf="!hasFilterable">This list has no filterable fields yet.</p>
+    <p class="field-hint" *ngIf="!hasFilterable">
+      No field of this list is filterable yet. To filter by a field, open Fields and turn on Filterable in its rules.
+    </p>
   </section>
 
   <header class="panel-head cl-gap">

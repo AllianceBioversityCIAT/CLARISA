@@ -46,3 +46,10 @@
     white-space: normal;
   }
 }
+
+/* The address wraps before the code (the template marks the place), not in the middle of a word. */
+.nl-address {
+  margin-top: 4px;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}

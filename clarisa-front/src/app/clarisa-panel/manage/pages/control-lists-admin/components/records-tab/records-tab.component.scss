@@ -13,3 +13,40 @@
 .panel-head .rt-actions {
   justify-content: flex-end;
 }
+
+/*
+ * A list with many fields is wider than the screen and scrolls sideways. macOS hides that scrollbar until
+ * the first scroll, so the last column looked cut off with nothing saying there was more: it stays in sight.
+ */
+@media (min-width: 721px) {
+  :host ::ng-deep .admin-table.p-datatable .p-datatable-wrapper {
+    /* Chrome and Safari: a styled scrollbar is always drawn. The standard properties would win over it and
+       bring the hidden one back, so only a browser without the styled one (Firefox) gets them. */
+    @supports not selector(::-webkit-scrollbar) {
+      scrollbar-width: thin;
+      scrollbar-color: var(--cl-ink-3) var(--cl-surface-2);
+    }
+
+    &::-webkit-scrollbar {
+      height: 10px;
+    }
+
+    &::-webkit-scrollbar-track {
+      background: var(--cl-surface-2);
+    }
+
+    &::-webkit-scrollbar-thumb {
+      border: 2px solid var(--cl-surface-2);
+      border-radius: 5px;
+      background: var(--cl-ink-3);
+    }
+  }
+}
+
+/* The shared card layout lifts the two-line clamp under 720px but keeps its fallback max-height, so a long
+   value spilled over the next fields of the card (the glossary table lifts it the same way). */
+@media (max-width: 720px) {
+  :host ::ng-deep .admin-table .cell-clamp {
+    max-height: none;
+  }
+}
